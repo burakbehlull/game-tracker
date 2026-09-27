@@ -1,6 +1,6 @@
 {
   "name": "game-time-tracker",
-  "version": "1.5.0",
+  "version": "1.5.2",
   "description": "Oyun süre takip uygulaması",
   "author": "Burak Behlül",
   "main": "electron/main.js",

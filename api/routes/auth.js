@@ -6,6 +6,9 @@ const BadgeService = require('../services/badgeService');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { sendEmail, getEmailTemplate } = require('../services/emailService');
+const auth = require('../middleware/auth');
+const { recordAuthEvent } = require('../services/authLogService');
+const LoginHistoryService = require('../services/loginHistoryService');
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -77,6 +80,16 @@ router.post('/register', authLimiter, async (req, res) => {
     });
     
     await user.save();
+
+    // Kayıt işlemi için login history oluştur
+    await LoginHistoryService.createLoginRecord(
+      user._id,
+      user.username,
+      user.email,
+      req,
+      'register',
+      true
+    );
 
     // Giriş yapıp token ver (Doğrulama ekranını atlıyoruz)
     const token = jwt.sign(
@@ -171,6 +184,24 @@ router.post('/login', authLimiter, async (req, res) => {
 
     const user = await User.findOne({ username });
     if (!user || !(await user.comparePassword(password))) {
+      // Başarısız giriş kaydı
+      await LoginHistoryService.createLoginRecord(
+        user?._id || null,
+        username,
+        user?.email || 'unknown@example.com',
+        req,
+        'login',
+        false,
+        'Geçersiz kullanıcı adı veya şifre'
+      );
+      
+      await recordAuthEvent({
+        userId: user?._id || null,
+        username,
+        action: 'login_failed',
+        req,
+        success: false
+      });
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
@@ -205,6 +236,16 @@ router.post('/login', authLimiter, async (req, res) => {
     user.lastLogin = now;
     user.markModified('stats');
     await user.save();
+
+    // Başarılı giriş kaydı oluştur
+    await LoginHistoryService.createLoginRecord(
+      user._id,
+      user.username,
+      user.email,
+      req,
+      'login',
+      true
+    );
 
     // Check badges on login (async to avoid blocking login)
     setImmediate(() => {

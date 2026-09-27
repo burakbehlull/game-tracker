@@ -120,14 +120,10 @@ export default function Profile({ user: currentUser }) {
       const targetUsername = username || currentUser?.username;
       if (!targetUsername) return;
       
-      console.log('[Profile] Profil yükleniyor:', targetUsername);
       const userRes = await api.getUserProfile(targetUsername);
       const userData = userRes.user || userRes;
       const userStats = userRes.stats || [];
-      
-      console.log('[Profile] Yüklenen oyun sayısı:', userStats.length);
-      console.log('[Profile] Oyunlar:', userStats.map(s => s._id).join(', '));
-      
+            
       setProfileUser(userData);
       setStats((userStats || []).sort((a, b) => new Date(b.lastPlayed || 0) - new Date(a.lastPlayed || 0)));
       setFriendshipStatus(userRes.friendshipStatus || 'none');
@@ -141,8 +137,6 @@ export default function Profile({ user: currentUser }) {
         userId ? api.getUserCommunities(userId) : Promise.resolve([]),
         isOwnProfile ? api.getConnectedAccounts() : Promise.resolve({})
       ]);
-      console.log('User Communities:', commsRes);
-      console.log('Connected Accounts:', accountsRes);
       setAllBadges(badgesRes || []);
       setCommunities(commsRes || []);
       setConnectedAccounts(accountsRes || {});
@@ -171,7 +165,6 @@ export default function Profile({ user: currentUser }) {
     // Refresh profile when page becomes visible (user returns from game)
     const handleVisibilityChange = () => {
       if (!document.hidden && isOwnProfile) {
-        console.log('[Profile] Sayfa görünür oldu, profil yenileniyor...');
         fetchProfile();
       }
     };
@@ -182,7 +175,6 @@ export default function Profile({ user: currentUser }) {
     let refreshInterval;
     if (isOwnProfile) {
       refreshInterval = setInterval(() => {
-        console.log('[Profile] Otomatik yenileme...');
         fetchProfile();
       }, 30000); // 30 seconds
     }

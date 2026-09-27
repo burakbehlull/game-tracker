@@ -42,8 +42,6 @@ export function WebSocketProvider({ token, children }) {
     socket.on('connect', () => {
       console.log('WebSocket Connected');
       setConnected(true);
-      // Backend expects identifying or joining? 
-      // If we have a common event for this, we could trigger it here.
     });
 
     socket.on('connect_error', (err) => {

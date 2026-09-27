@@ -8,6 +8,7 @@ const adminAuth = require('../middleware/adminAuth');
 const ImageUploadService = require('../services/imageUploadService');
 const SystemConfig = require('../models/SystemConfig');
 const Game = require('../models/Game');
+const LoginHistoryService = require('../services/loginHistoryService');
 
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -475,6 +476,52 @@ router.delete('/games/:id', adminAuth, async (req, res) => {
   } catch (error) {
     console.error('[Admin Delete Game Error]', error);
     res.status(500).json({ error: 'Oyun silinemedi' });
+  }
+});
+
+// --- LOGIN HISTORY MANAGEMENT ---
+
+// Get login history with filters and pagination
+router.get('/login-history', adminAuth, async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 50;
+    
+    const filters = {};
+    if (req.query.userId) filters.userId = req.query.userId;
+    if (req.query.success !== undefined) filters.success = req.query.success === 'true';
+    if (req.query.loginType) filters.loginType = req.query.loginType;
+    if (req.query.startDate) filters.startDate = req.query.startDate;
+    if (req.query.endDate) filters.endDate = req.query.endDate;
+
+    const result = await LoginHistoryService.getAllLoginHistory(filters, page, limit);
+    res.json(result);
+  } catch (error) {
+    console.error('[Admin Login History Error]', error);
+    res.status(500).json({ error: 'Giriş geçmişi yüklenemedi' });
+  }
+});
+
+// Get login statistics
+router.get('/login-stats', adminAuth, async (req, res) => {
+  try {
+    const stats = await LoginHistoryService.getLoginStats();
+    res.json(stats);
+  } catch (error) {
+    console.error('[Admin Login Stats Error]', error);
+    res.status(500).json({ error: 'Giriş istatistikleri yüklenemedi' });
+  }
+});
+
+// Get user's login history
+router.get('/users/:userId/login-history', adminAuth, async (req, res) => {
+  try {
+    const limit = parseInt(req.query.limit) || 20;
+    const history = await LoginHistoryService.getUserLoginHistory(req.params.userId, limit);
+    res.json(history);
+  } catch (error) {
+    console.error('[Admin User Login History Error]', error);
+    res.status(500).json({ error: 'Kullanıcı giriş geçmişi yüklenemedi' });
   }
 });
 

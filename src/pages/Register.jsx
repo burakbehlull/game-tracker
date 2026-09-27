@@ -34,7 +34,15 @@ export default function Register({ onLogin }) {
       if (window.electronAPI) {
         await window.electronAPI.setAuthToken(result.token);
       }
-      onLogin(result.user);
+
+      let fullUser = result.user;
+      try {
+        fullUser = await api.getCurrentUser();
+      } catch (profileErr) {
+        console.error('Profil yüklenemedi, minimal user ile devam:', profileErr);
+      }
+
+      onLogin(fullUser);
       navigate('/');
     } catch (err) {
       setError(err?.data?.error || err?.message || 'Kayıt başarısız');

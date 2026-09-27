@@ -96,10 +96,14 @@ export default function Discover() {
       </div>
 
       {/* Results Section */}
-      {results.length > 0 ? (
+      {loading && results.length === 0 ? (
+        <div className="text-center text-muted-foreground py-12 font-bold uppercase tracking-widest text-sm">
+          Oyuncular yükleniyor...
+        </div>
+      ) : results.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-in fade-in slide-in-from-bottom-8 duration-500">
           {results.map((user) => (
-            <Link key={user._id} to={`/profile/${user.username}`}>
+            <Link key={user._id || user.username} to={`/profile/${user.username}`}>
               <div className={`group relative rounded-xl p-4 transition-all hover:scale-[1.02] cursor-pointer ${isLight ? 'bg-card border border-border hover:bg-accent hover:border-primary/20' : 'bg-white/5 border border-white/5 hover:bg-white/10 hover:border-primary/20'}`}>
                 <div className="flex items-center gap-4">
                   <div className="w-14 h-14 rounded-full bg-gradient-to-br from-gray-800 to-black p-0.5 border border-white/10 group-hover:border-primary/50 transition-colors shrink-0">
@@ -125,7 +129,7 @@ export default function Discover() {
                       <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
                         <div 
                           className="h-full bg-primary transition-all duration-1000 shadow-[0_0_10px_rgba(var(--primary-rgb),0.5)]"
-                          style={{ width: `${(user.xp % 1000) / 10}%` }}
+                          style={{ width: `${((user.xp || 0) % 1000) / 10}%` }}
                         />
                       </div>
                       
@@ -134,7 +138,7 @@ export default function Discover() {
                           <Monitor className="w-3 h-3 text-primary/70" /> {user.xp || 0} XP
                         </span>
                         <span className="flex items-center gap-1">
-                          <Gamepad2 className="w-3 h-3 text-primary/70" /> {new Date(user.createdAt).getFullYear()}
+                          <Gamepad2 className="w-3 h-3 text-primary/70" /> {user.createdAt ? new Date(user.createdAt).getFullYear() : '-'}
                         </span>
                       </div>
                     </div>
@@ -145,21 +149,11 @@ export default function Discover() {
           ))}
         </div>
       ) : (
-        query && !loading && (
+        !loading && (
           <div className="text-center text-muted-foreground py-12">
-            Sonuç bulunamadı.
+            {query ? 'Sonuç bulunamadı.' : 'Henüz listelenecek oyuncu yok.'}
           </div>
         )
-      )}
-
-      {/* Empty State / Suggestions */}
-      {!query && results.length === 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 opacity-50 blur-[1px] select-none pointer-events-none">
-          {/* Placeholder items to show structure */}
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-24 bg-white/5 rounded-xl border border-white/5" />
-          ))}
-        </div>
       )}
     </div>
   );

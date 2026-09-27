@@ -9,11 +9,31 @@ const Game = require('../models/Game');
 const ChallengeService = require('../services/challengeService');
 const { setPlaying } = require('../services/presenceService');
 
+const FALLBACK_GAMES = [
+  'Valorant', 'Stardew Valley', 'League of Legends', 'Counter-Strike 2', 'Minecraft',
+  'Roblox', 'Gta V', 'Euro Truck Simulator 2', 'Fortnite', 'Apex Legends', 'Dota 2',
+  'Rocket League', 'Overwatch 2', 'The Sims 4', 'Rust', 'Genshin Impact', 'Cyberpunk 2077',
+  'Baldurs Gate 3', 'Pubg', 'Call of Duty', 'Red Dead Redemption 2', 'Elden Ring', 'Fivem'
+];
+
 // List all supported games
 router.get('/', async (req, res) => {
   try {
-    const games = await Game.find().sort({ name: 1 });
-    res.json(games);
+    const games = await Game.find().sort({ name: 1 }).lean();
+    if (games.length > 0) {
+      return res.json(games);
+    }
+
+    // DB boşsa kütüphane/eşleşme UI'sinin tamamen kırılmaması için fallback
+    return res.json(
+      FALLBACK_GAMES.map((name, index) => ({
+        _id: `fallback-${index}`,
+        name,
+        processName: '',
+        genre: null,
+        bannerImage: null
+      }))
+    );
   } catch (error) {
     console.error('[Games API Error]', error);
     res.status(500).json({ error: 'Oyun listesi alınamadı' });

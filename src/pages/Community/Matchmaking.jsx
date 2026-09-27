@@ -39,12 +39,14 @@ export default function Matchmaking({ user }) {
   const [sentRequests, setSentRequests] = useState(new Set());
   const [direction, setDirection] = useState(null); // 'left' or 'right'
   const [messaging, setMessaging] = useState(false);
+  const [libraryGames, setLibraryGames] = useState(user?.library || []);
   
   // Instant Matchmaking State
   const [instantStatus, setInstantStatus] = useState('idle'); // 'idle', 'searching', 'matched', 'timeout'
   const [matchedUser, setMatchedUser] = useState(null);
   const [matchedConversationId, setMatchedConversationId] = useState(null);
   const searchTimerRef = useRef(null);
+  const modeRef = useRef(mode);
   
   // Mini Chat State
   const [conversation, setConversation] = useState(null);
@@ -55,8 +57,31 @@ export default function Matchmaking({ user }) {
   const menuRef = useRef(null);
   const chatEndRef = useRef(null);
 
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadLibrary = async () => {
+      try {
+        const me = await api.getCurrentUser();
+        if (!cancelled && Array.isArray(me?.library)) {
+          setLibraryGames(me.library);
+        }
+      } catch (err) {
+        console.error('Kütüphane oyunları yüklenemedi:', err);
+        if (!cancelled && Array.isArray(user?.library)) {
+          setLibraryGames(user.library);
+        }
+      }
+    };
+    loadLibrary();
+    return () => { cancelled = true; };
+  }, [user]);
+
   const fetchMatches = useCallback(async (gameName = '', silent = false) => {
-    if (mode === 'instant') return; // Anlık modda pasif eşleşme arama
+    if (modeRef.current === 'instant') return; // Anlık modda pasif eşleşme arama
     if (!silent) setLoading(true);
     try {
       const data = await api.getMatches(gameName || selectedGame);
@@ -143,15 +168,17 @@ export default function Matchmaking({ user }) {
     };
   }, [instantStatus]);
 
+  // Pasif moda geçince hemen ara
+  useEffect(() => {
+    if (mode === 'passive' && isSearching && matches.length === 0) {
+      fetchMatches(selectedGame, false);
+    }
+  }, [mode, isSearching, selectedGame, fetchMatches, matches.length]);
+
   // Akıllı Arama Döngüsü (Eğer maç listesi azaldıysa ara)
   useEffect(() => {
     let interval;
-    if (isSearching) {
-      // Hemen ilk aramayı yap
-      if (matches.length - currentIndex < 3) {
-        fetchMatches(selectedGame, true);
-      }
-      
+    if (mode === 'passive' && isSearching) {
       interval = setInterval(() => {
         // Sadece liste azaldığında veya boşsa istek at
         if (matches.length - currentIndex < 3) {
@@ -160,7 +187,7 @@ export default function Matchmaking({ user }) {
       }, 10000); // 10 saniyeye çıkarıldı (performans için)
     }
     return () => clearInterval(interval);
-  }, [isSearching, selectedGame, fetchMatches, matches.length, currentIndex]);
+  }, [mode, isSearching, selectedGame, fetchMatches, matches.length, currentIndex]);
 
   // Eşleşme değiştiğinde sohbeti yükle
   useEffect(() => {
@@ -308,10 +335,7 @@ export default function Matchmaking({ user }) {
               onClick={() => { 
                 setMode('passive'); 
                 stopInstantSearch(); 
-                if (matches.length === 0) {
-                  setIsSearching(true);
-                  fetchMatches(); 
-                }
+                setIsSearching(true);
               }}
               className={cn(
                 "px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all",
@@ -364,7 +388,7 @@ export default function Matchmaking({ user }) {
                   Genel Eşleşme
                 </button>
                 <div className="h-[1px] bg-white/5 my-1" />
-                {user?.library?.map((game) => (
+                {libraryGames.map((game) => (
                   <button
                     key={game.gameName}
                     onClick={() => { setSelectedGame(game.gameName); setMatches([]); setCurrentIndex(0); if (mode === 'passive') fetchMatches(game.gameName); setShowGameMenu(false); }}
@@ -376,6 +400,11 @@ export default function Matchmaking({ user }) {
                     {game.gameName}
                   </button>
                 ))}
+                {libraryGames.length === 0 && (
+                  <p className="px-4 py-3 text-[10px] text-muted-foreground font-bold uppercase tracking-widest">
+                    Kütüphanende oyun yok. Önce Kütüphane’den ekle.
+                  </p>
+                )}
               </div>
             )}
           </div>

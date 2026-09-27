@@ -276,7 +276,7 @@ router.get('/search', async (req, res) => {
     const sanitizedQuery = q ? q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
     const filter = sanitizedQuery ? { username: { $regex: sanitizedQuery, $options: 'i' } } : {};
     const users = await User.find(filter)
-      .select('-_id username globalName avatar createdAt level xp badges')
+      .select('_id username globalName avatar createdAt level xp badges')
       .sort({ xp: -1 })
       .limit(20)
       .lean();

@@ -107,8 +107,11 @@ export const api = {
     return request(`${API_URL}/games/history`, { headers: getHeaders() });
   },
   
-  searchUsers: async (query) => {
-    return request(`${API_URL}/users/search?q=${query}`, { headers: getHeaders() });
+  searchUsers: async (query = '') => {
+    const qs = new URLSearchParams();
+    if (query) qs.set('q', query);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request(`${API_URL}/users/search${suffix}`, { headers: getHeaders() });
   },
 
   getChallenges: async () => {

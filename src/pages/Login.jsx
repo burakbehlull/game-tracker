@@ -26,8 +26,16 @@ export default function Login({ onLogin }) {
       if (window.electronAPI) {
         await window.electronAPI.setAuthToken(result.token);
       }
+
+      // Login payload is minimal; fetch full profile (library/settings/_id)
+      let fullUser = result.user;
+      try {
+        fullUser = await api.getCurrentUser();
+      } catch (profileErr) {
+        console.error('Profil yüklenemedi, minimal user ile devam:', profileErr);
+      }
       
-      onLogin(result.user);
+      onLogin(fullUser);
       navigate('/');
     } catch (err) {
       setError(err?.data?.error || err?.message || 'Giriş başarısız');

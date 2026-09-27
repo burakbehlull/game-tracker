@@ -247,7 +247,18 @@ export default function Friends() {
           </div>
           <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
             {requests.incoming?.map((req) => (
-              <RequestItem key={req._id} request={req} onAccept={api.acceptFriendRequest} onReject={api.rejectFriendRequest} />
+              <RequestItem
+                key={req._id}
+                request={req}
+                onAccept={async (id) => {
+                  await api.acceptFriendRequest(id);
+                  await loadAll();
+                }}
+                onReject={async (id) => {
+                  await api.rejectFriendRequest(id);
+                  await loadAll();
+                }}
+              />
             ))}
             {!requests.incoming?.length && (
               <div className="p-8 border border-dashed border-white/5 rounded-[2rem] text-center">
@@ -266,7 +277,15 @@ export default function Friends() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
             {friends.map((friend) => (
-              <FriendItem key={friend._id} friend={friend} presence={presence} onRemove={api.removeFriend} />
+              <FriendItem
+                key={friend._id}
+                friend={friend}
+                presence={presence}
+                onRemove={async (id) => {
+                  await api.removeFriend(id);
+                  await loadAll();
+                }}
+              />
             ))}
             {!friends.length && !loading && (
               <div className="col-span-full p-20 border border-dashed border-white/5 rounded-[3rem] text-center space-y-4 bg-white/5">

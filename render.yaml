@@ -8,3 +8,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Aşağıdaki değişkenler Render panelinden elle girilmelidir (sync: false).
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

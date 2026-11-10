@@ -61,6 +61,13 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(globalLimiter);
 
 // Connect to MongoDB
+// Üretimde MONGO_URI tanımlı değilse localhost'a düşüp sessizce tüm istekleri 500'e çevirmek yerine
+// erken ve net şekilde hata ver.
+if (!process.env.MONGO_URI && process.env.NODE_ENV === 'production') {
+  console.error('FATAL: MONGO_URI ortam değişkeni tanımlı değil. Veritabanına bağlanılamıyor.');
+  process.exit(1);
+}
+
 const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/gametracker';
 mongoose.connect(mongoUri, {
   useNewUrlParser: true,

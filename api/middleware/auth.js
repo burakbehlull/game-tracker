@@ -29,6 +29,12 @@ module.exports = async (req, res, next) => {
     req.userId = decoded.userId;
     next();
   } catch (err) {
-    res.status(401).json({ error: 'Invalid token' });
+    // Sadece gerçek token hataları 401 döndürsün. Veritabanı/sunucu kaynaklı hatalar
+    // 401 olarak gizlenmemeli, aksi halde tüm oturumlar yanlışlıkla "geçersiz token" görünür.
+    if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'Invalid token' });
+    }
+    console.error('[Auth Middleware Error]', err);
+    res.status(503).json({ error: 'Kimlik doğrulama servisi geçici olarak kullanılamıyor.' });
   }
 };

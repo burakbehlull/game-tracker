@@ -4,7 +4,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
-import { Gamepad2 } from 'lucide-react';
+import { Gamepad2, ArrowLeft } from 'lucide-react';
 import { api } from '../services/api';
 
 export default function Register({ onLogin }) {
@@ -53,8 +53,18 @@ export default function Register({ onLogin }) {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary/20 via-background to-secondary/20 p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1 text-center">
+      <Card className="w-full max-w-md relative">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+          className="absolute left-4 top-4 gap-1.5 text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Geri
+        </Button>
+        <CardHeader className="space-y-1 text-center pt-10">
           <div className="flex justify-center mb-4">
             <Gamepad2 className="h-12 w-12 text-primary" />
           </div>

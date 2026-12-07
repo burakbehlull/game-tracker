@@ -8,6 +8,14 @@ All notable changes and release notes for **Game Tracker** are documented in thi
 
 ---
 
+## [v1.6.3] - 2026.12.8
+
+- **Email Verification & Password Reset Security:** Re-enabled 6-digit email verification on registration, fixed production/local password reset links, and hardened token/code hashing, expiration, attempt limits, and TLS verification.
+- **Settings App Status Tab:** Added `App Durumu` tab in Settings to display current/latest versions and trigger in-app updates.
+- **Cyber-Gaming UI Polish:** Added `framer-motion` UI primitives (`SpotlightCard`, `NumberTicker`, `ShimmerButton`) and cyber-gaming theme colors without altering existing layouts.
+
+---
+
 ## [v1.6.2] - 2026.12.7
 
 - **Production API & Tauri CORS Fix:** Desktop builds now default to the production API URL and allow `http://tauri.localhost` / `https://tauri.localhost` origins.

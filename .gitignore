@@ -1,3 +1,8 @@
+# Tauri
+cargo.lock
+target
+example
+
 # Logs
 logs
 *.log
@@ -146,3 +151,5 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+src-tauri/target

@@ -20,7 +20,10 @@ export default function TitleBar({ title = "Game Tracker" }) {
   };
 
   return (
-    <div className="h-10 flex items-center justify-between bg-black/20 backdrop-blur-xl border-b border-white/5 select-none relative z-50 drag-region">
+    <div
+      data-tauri-drag-region
+      className="h-10 flex items-center justify-between bg-black/20 backdrop-blur-xl border-b border-white/5 select-none relative z-50 drag-region"
+    >
       {/* Title / Logo Area */}
       <div className="flex items-center px-4 gap-2 no-drag">
         <div className="w-5 h-5 bg-gradient-to-br from-primary to-purple-600 rounded flex items-center justify-center font-bold text-white text-xs shadow-lg shadow-primary/20">

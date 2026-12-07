@@ -3,26 +3,23 @@
   "version": "1.5.2",
   "description": "Oyun süre takip uygulaması",
   "author": "Burak Behlül",
-  "main": "electron/main.js",
   "scripts": {
-    "dev": "concurrently \"npm run dev:vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "dev": "tauri dev",
     "dev:vite": "vite",
     "build": "vite build",
     "build:web": "vite build",
-    "build:desktop": "npm run build && electron-builder --win nsis",
-    "build:check": "node scripts/check-build-security.js",
-    "preview": "vite preview",
-    "start": "electron .",
-    "dist": "electron-builder"
+    "build:desktop": "tauri build",
+    "tauri": "tauri",
+    "preview": "vite preview"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "axios": "^1.15.2",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "discord-rpc": "^4.0.1",
     "dotenv": "^17.2.3",
-    "electron-log": "^5.4.3",
-    "electron-updater": "^6.6.2",
     "express": "^5.2.1",
     "express-rate-limit": "^7.1.5",
     "jsonwebtoken": "^9.0.3",
@@ -40,15 +37,13 @@
     "@radix-ui/react-switch": "^1.0.3",
     "@radix-ui/react-tabs": "^1.0.4",
     "@radix-ui/react-toast": "^1.1.5",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/react": "^18.2.43",
     "@types/react-dom": "^18.2.17",
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.16",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.0.0",
-    "concurrently": "^8.2.2",
-    "electron": "^27.0.0",
-    "electron-builder": "24.13.3",
     "js-cookie": "^3.0.5",
     "lucide-react": "^0.294.0",
     "postcss": "^8.4.32",
@@ -57,52 +52,6 @@
     "react-router-dom": "^6.20.0",
     "tailwind-merge": "^2.1.0",
     "tailwindcss": "^3.3.6",
-    "vite": "^5.0.8",
-    "vite-plugin-electron": "^0.15.5",
-    "wait-on": "^7.2.0"
-  },
-  "build": {
-    "appId": "com.gametracker.app",
-    "productName": "Game Tracker",
-    "icon": "public/icon.ico",
-    "asar": true,
-    "directories": {
-      "output": "release"
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "burakbehlull",
-        "repo": "game-tracker"
-      }
-    ],
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "api/**/*",
-      "public/**/*",
-      "package.json",
-      "!dist/build/**/*",
-      "!dist/assets/**/*.map",
-      "!**/.env",
-      "!**/.env.*"
-    ],
-    "win": {
-      "target": "nsis",
-      "icon": "public/icon.ico",
-      "signAndEditExecutable": false
-    },
-    "mac": {
-      "target": []
-    },
-    "linux": {
-      "target": []
-    },
-    "nsis": {
-      "oneClick": true,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": false,
-      "deleteAppDataOnUninstall": true
-    }
+    "vite": "^5.0.8"
   }
 }

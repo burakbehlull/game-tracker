@@ -3,6 +3,7 @@ cargo.lock
 target
 example
 
+package-lock.json
 # Logs
 logs
 *.log

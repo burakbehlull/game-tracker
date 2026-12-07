@@ -39,6 +39,11 @@ const userSchema = new mongoose.Schema({
     default: true
   },
   verificationCode: String,
+  verificationCodeExpires: Date,
+  verificationAttempts: {
+    type: Number,
+    default: 0
+  },
   resetPasswordToken: String,
   resetPasswordExpires: Date,
   tokenVersion: {

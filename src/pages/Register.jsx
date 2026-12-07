@@ -4,7 +4,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
-import { Gamepad2, ArrowLeft } from 'lucide-react';
+import { Gamepad2, ArrowLeft, MailCheck } from 'lucide-react';
 import { api } from '../services/api';
 
 export default function Register({ onLogin }) {
@@ -12,9 +12,29 @@ export default function Register({ onLogin }) {
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
   const [globalName, setGlobalName] = useState('');
+  const [step, setStep] = useState('form'); // 'form' | 'verify'
+  const [pendingUserId, setPendingUserId] = useState(null);
+  const [verificationCode, setVerificationCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+
+  const completeLogin = async (result) => {
+    localStorage.setItem('token', result.token);
+    if (window.electronAPI) {
+      await window.electronAPI.setAuthToken(result.token);
+    }
+
+    let fullUser = result.user;
+    try {
+      fullUser = await api.getCurrentUser();
+    } catch (profileErr) {
+      console.error('Profil yüklenemedi, minimal user ile devam:', profileErr);
+    }
+
+    onLogin(fullUser);
+    navigate('/');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -29,23 +49,33 @@ export default function Register({ onLogin }) {
 
     try {
       const result = await api.register({ username, password, email, globalName });
-      
-      localStorage.setItem('token', result.token);
-      if (window.electronAPI) {
-        await window.electronAPI.setAuthToken(result.token);
+
+      if (result.requiresVerification && result.userId) {
+        setPendingUserId(result.userId);
+        setStep('verify');
+        return;
       }
 
-      let fullUser = result.user;
-      try {
-        fullUser = await api.getCurrentUser();
-      } catch (profileErr) {
-        console.error('Profil yüklenemedi, minimal user ile devam:', profileErr);
+      if (result.token) {
+        await completeLogin(result);
       }
-
-      onLogin(fullUser);
-      navigate('/');
     } catch (err) {
       setError(err?.data?.error || err?.message || 'Kayıt başarısız');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifySubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const result = await api.verifyEmail(pendingUserId, verificationCode.trim());
+      await completeLogin(result);
+    } catch (err) {
+      setError(err?.data?.error || err?.message || 'Doğrulama başarısız');
     } finally {
       setLoading(false);
     }
@@ -66,12 +96,66 @@ export default function Register({ onLogin }) {
         </Button>
         <CardHeader className="space-y-1 text-center pt-10">
           <div className="flex justify-center mb-4">
-            <Gamepad2 className="h-12 w-12 text-primary" />
+            {step === 'verify' ? (
+              <MailCheck className="h-12 w-12 text-primary" />
+            ) : (
+              <Gamepad2 className="h-12 w-12 text-primary" />
+            )}
           </div>
-          <CardTitle className="text-2xl font-bold">Kayıt Ol</CardTitle>
-          <CardDescription>Yeni hesap oluşturun ve oyun sürelerinizi takip edin</CardDescription>
+          <CardTitle className="text-2xl font-bold">
+            {step === 'verify' ? 'E-posta Doğrulama' : 'Kayıt Ol'}
+          </CardTitle>
+          <CardDescription>
+            {step === 'verify'
+              ? `${email} adresine gönderilen 6 haneli doğrulama kodunu girin`
+              : 'Yeni hesap oluşturun ve oyun sürelerinizi takip edin'}
+          </CardDescription>
         </CardHeader>
 
+        {step === 'verify' ? (
+          <form onSubmit={handleVerifySubmit}>
+            <CardContent className="space-y-4">
+              {error && (
+                <div className="p-3 text-sm text-destructive bg-destructive/10 rounded-md">
+                  {error}
+                </div>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="verificationCode">Doğrulama Kodu</Label>
+                <Input
+                  id="verificationCode"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={verificationCode}
+                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
+                  required
+                  disabled={loading}
+                  className="text-center tracking-[0.4em] text-lg font-mono"
+                />
+              </div>
+            </CardContent>
+            <CardFooter className="flex flex-col space-y-3">
+              <Button type="submit" className="w-full" disabled={loading || verificationCode.length < 6}>
+                {loading ? 'Doğrulanıyor...' : 'Doğrula ve Kaydı Tamamla'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                disabled={loading}
+                onClick={() => {
+                  setStep('form');
+                  setVerificationCode('');
+                  setError('');
+                }}
+              >
+                Bilgileri Düzenle
+              </Button>
+            </CardFooter>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-4">
             {error && (
@@ -144,6 +228,7 @@ export default function Register({ onLogin }) {
             </div>
           </CardFooter>
         </form>
+        )}
       </Card>
     </div>
   );

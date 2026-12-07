@@ -1,5 +1,10 @@
 // Backend logic integrated into Electron process
+const path = require('path');
 require('dotenv').config();
+if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+  require('dotenv').config({ path: path.resolve(__dirname, '../.env.local') });
+  require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+}
 const express = require('express');
 const http = require('http');
 const mongoose = require('mongoose');

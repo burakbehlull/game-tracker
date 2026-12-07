@@ -23,6 +23,13 @@ if (!JWT_SECRET) {
 }
 const ACTUAL_SECRET = JWT_SECRET;
 
+const hashToken = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
+
+const timingSafeEqualHex = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+};
+
 // Register
 router.post('/register', authLimiter, async (req, res) => {
   try {
@@ -56,56 +63,51 @@ router.post('/register', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Şifre en az 6 karakter olmalıdır' });
     }
 
-    const existingUser = await User.findOne({ 
-      $or: [{ username }, { email: email.toLowerCase() }] 
+    const existingUsers = await User.find({
+      $or: [{ username }, { email: email.toLowerCase() }]
     });
 
-    if (existingUser) {
-      if (existingUser.isVerified) {
-        return res.status(400).json({ error: 'Kullanıcı adı veya e-posta zaten kullanımda.' });
-      } else {
-        // Doğrulanmamış askıda kalan hesabı temizle (DoS Vektörü kapandı)
-        await User.deleteOne({ _id: existingUser._id });
-      }
+    if (existingUsers.some(u => u.isVerified !== false)) {
+      return res.status(400).json({ error: 'Kullanıcı adı veya e-posta zaten kullanımda.' });
     }
 
-    const verificationCode = crypto.randomInt(100000, 999999).toString();
+    if (existingUsers.length > 0) {
+      await User.deleteMany({ _id: { $in: existingUsers.map(u => u._id) } });
+    }
 
-    const user = new User({ 
-      username, 
-      password, 
-      email: email.toLowerCase(), 
-      globalName, 
-      isVerified: true // E-posta doğrulaması devre dışı bırakıldı
+    const verificationCode = crypto.randomInt(100000, 1000000).toString();
+    const hashedVerificationCode = hashToken(verificationCode);
+
+    const user = new User({
+      username,
+      password,
+      email: email.toLowerCase(),
+      globalName,
+      verificationCode: hashedVerificationCode,
+      verificationCodeExpires: new Date(Date.now() + 15 * 60 * 1000),
+      verificationAttempts: 0,
+      isVerified: false
     });
     
     await user.save();
 
-    // Kayıt işlemi için login history oluştur
-    await LoginHistoryService.createLoginRecord(
-      user._id,
-      user.username,
-      user.email,
-      req,
-      'register',
-      true
+    const htmlEmail = getEmailTemplate(
+      'Game Tracker - E-posta Doğrulama',
+      'Kaydını tamamlamak için aşağıdaki 6 haneli doğrulama kodunu uygulamaya gir:',
+      verificationCode
     );
+    const mailRes = await sendEmail(user.email, 'Game Tracker - E-posta Doğrulama Kodu', htmlEmail);
 
-    // Giriş yapıp token ver (Doğrulama ekranını atlıyoruz)
-    const token = jwt.sign(
-      { userId: user._id, tokenVersion: user.tokenVersion || 0 },
-      ACTUAL_SECRET,
-      { expiresIn: '7d' }
-    );
+    if (!mailRes?.status) {
+      await User.deleteOne({ _id: user._id });
+      return res.status(500).json({ error: 'Doğrulama e-postası gönderilemedi. Lütfen tekrar deneyin.' });
+    }
 
     res.status(201).json({
-      token,
-      user: {
-        id: user._id,
-        username: user.username,
-        email: user.email,
-        globalName: user.globalName
-      }
+      requiresVerification: true,
+      userId: user._id,
+      email: user.email,
+      message: 'Doğrulama kodu e-posta adresinize gönderildi.'
     });
   } catch (error) {
     console.error('[Auth API Error]', error);
@@ -121,20 +123,47 @@ router.post('/verify-email', authLimiter, async (req, res) => {
   try {
     const { userId, code } = req.body;
     
-    if (!userId || !code) return res.status(400).json({ error: 'Eksik parametreler' });
+    if (typeof userId !== 'string' || typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
+      return res.status(400).json({ error: 'Geçersiz doğrulama parametreleri.' });
+    }
 
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ error: 'Kullanıcı bulunamadı' });
 
     if (user.isVerified) return res.status(400).json({ error: 'Kullanıcı zaten doğrulandı.' });
 
-    if (user.verificationCode !== code) {
+    if (!user.verificationCode || !user.verificationCodeExpires || user.verificationCodeExpires < new Date()) {
+      return res.status(400).json({ error: 'Doğrulama kodunun süresi dolmuş. Lütfen tekrar kayıt olun.' });
+    }
+
+    if ((user.verificationAttempts || 0) >= 5) {
+      user.verificationCode = undefined;
+      user.verificationCodeExpires = undefined;
+      await user.save();
+      return res.status(429).json({ error: 'Çok fazla hatalı deneme. Lütfen tekrar kayıt olun.' });
+    }
+
+    const incomingHash = hashToken(code.trim());
+    if (!timingSafeEqualHex(user.verificationCode, incomingHash)) {
+      user.verificationAttempts = (user.verificationAttempts || 0) + 1;
+      await user.save();
       return res.status(400).json({ error: 'Hatalı doğrulama kodu.' });
     }
 
     user.isVerified = true;
     user.verificationCode = undefined;
+    user.verificationCodeExpires = undefined;
+    user.verificationAttempts = 0;
     await user.save();
+
+    await LoginHistoryService.createLoginRecord(
+      user._id,
+      user.username,
+      user.email,
+      req,
+      'register',
+      true
+    );
 
     // Giriş yapıp token ver
     const token = jwt.sign(
@@ -203,6 +232,14 @@ router.post('/login', authLimiter, async (req, res) => {
         success: false
       });
       return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    if (user.isVerified === false) {
+      return res.status(403).json({
+        error: 'Lütfen önce e-posta adresinizi doğrulayın.',
+        requiresVerification: true,
+        userId: user._id
+      });
     }
 
 
@@ -291,19 +328,28 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
     }
 
     const resetToken = crypto.randomBytes(32).toString('hex');
-    user.resetPasswordToken = resetToken;
+    user.resetPasswordToken = hashToken(resetToken);
     user.resetPasswordExpires = Date.now() + 3600000; // 1 saat geçerli
     await user.save();
 
-    // Frontend URL formatı varsayımı:
-    const resetUrl = `http://localhost:5173/#/reset-password/${resetToken}`;
+    const isLocalDev =
+      process.env.NODE_ENV !== 'production' &&
+      req.headers.origin &&
+      req.headers.origin.includes('localhost:5173');
+    const frontendUrl = (
+      process.env.FRONTEND_URL ||
+      (isLocalDev ? 'http://localhost:5173' : 'https://thegametracker.vercel.app')
+    ).replace(/\/+$/, '');
+    const resetUrl = `${frontendUrl}/#/reset-password/${resetToken}`;
     const content = `Şifreni sıfırlamak için bir talepte bulundun. Lütfen işlemi tamamlamak için aşağıdaki bağlantıya tıkla.`;
     const htmlEmail = getEmailTemplate('Şifre Sıfırlama', content, null) + 
       `<div style="text-align: center; margin-top: 20px;">
         <a href="${resetUrl}" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">Şifremi Sıfırla</a>
       </div>`;
 
-    await sendEmail(user.email, 'Game Tracker - Şifre Sıfırlama', htmlEmail);
+    sendEmail(user.email, 'Game Tracker - Şifre Sıfırlama', htmlEmail).catch((err) => {
+      console.error('Forgot PW mail async error:', err);
+    });
 
     res.json({ success: true, message: 'Eğer bu e-posta sistemde kayıtlıysa, şifre sıfırlama bağlantısı gönderildi.' });
   } catch (error) {
@@ -316,12 +362,18 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
 router.post('/reset-password', authLimiter, async (req, res) => {
   try {
     const { token, newPassword } = req.body;
-    if (!token || !newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+    if (
+      typeof token !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(token) ||
+      typeof newPassword !== 'string' ||
+      newPassword.length < 6
+    ) {
       return res.status(400).json({ error: 'Geçersiz parametreler veya şifre çok kısa.' });
     }
 
+    const hashedToken = hashToken(token);
     const user = await User.findOne({
-      resetPasswordToken: token,
+      resetPasswordToken: hashedToken,
       resetPasswordExpires: { $gt: Date.now() }
     });
 

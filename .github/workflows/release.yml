@@ -56,6 +56,8 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
+          $dateStr = (Get-Date).ToString("yyyy.M.d")
+          "release_name=$tag - $dateStr" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           $notesFile = "release_notes.md"
           if (Test-Path "docs/CHANGELOG.md") {
             $content = Get-Content "docs/CHANGELOG.md" -Raw
@@ -85,7 +87,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: Game Tracker ${{ github.ref_name }}
+          name: ${{ steps.notes.outputs.release_name }}
           body_path: release_notes.md
           files: |
             src-tauri/target/release/game-time-tracker.exe
@@ -96,7 +98,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: Game Tracker ${{ github.ref_name }}
+          name: ${{ steps.notes.outputs.release_name }}
           generate_release_notes: true
           files: |
             src-tauri/target/release/game-time-tracker.exe

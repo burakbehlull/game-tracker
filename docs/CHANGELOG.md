@@ -8,13 +8,13 @@ All notable changes and release notes for **Game Tracker** are documented in thi
 
 ---
 
-## [v1.6.1] - 2026-12-07
+## [v1.6.1] - 2026.12.7
 
 - Release automation and MSI + NSIS installer publishing via GitHub Actions.
 
 ---
 
-## [v1.6.0] - 2026-12-07
+## [v1.6.0] - 2026.12.7
 
 Desktop application migrated from **Electron** to **Tauri v2 + Rust**.
 

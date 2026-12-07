@@ -8,6 +8,14 @@ All notable changes and release notes for **Game Tracker** are documented in thi
 
 ---
 
+## [v1.6.2] - 2026.12.7
+
+- **Production API & Tauri CORS Fix:** Desktop builds now default to the production API URL and allow `http://tauri.localhost` / `https://tauri.localhost` origins.
+- **GitHub Actions Env Injection:** Added public `VITE_*` variables to the release workflow build steps.
+- **Auth UI Navigation:** Added a back button (`Geri`) to Login and Register screens.
+
+---
+
 ## [v1.6.1] - 2026.12.7
 
 - Release automation and MSI + NSIS installer publishing via GitHub Actions.

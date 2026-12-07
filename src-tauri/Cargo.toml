@@ -1,6 +1,6 @@
 [package]
 name = "game-time-tracker"
-version = "1.5.2"
+version = "1.6.0"
 description = "Oyun süre takip uygulaması"
 authors = ["Burak Behlül"]
 edition = "2021"

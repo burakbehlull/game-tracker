@@ -8,7 +8,7 @@ All notable changes and release notes for **Game Tracker** are documented in thi
 
 ---
 
-## [v1.5.2] - 2026-12-07
+## [v1.6.0] - 2026-12-07
 
 Desktop application migrated from **Electron** to **Tauri v2 + Rust**.
 

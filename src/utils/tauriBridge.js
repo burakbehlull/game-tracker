@@ -27,6 +27,7 @@ export function initTauriBridge() {
     getBackgroundTracking: () => invoke('get_background_tracking'),
 
     // Updates
+    getAppStatus: () => invoke('get_app_status'),
     onUpdateMessage: (callback) => {
       listen('update-status', (event) => callback(event.payload));
     },

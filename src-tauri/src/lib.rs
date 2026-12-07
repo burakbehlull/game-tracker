@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use updater::UpdateService;
+use updater::{AppStatus, UpdateService};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -294,6 +294,11 @@ async fn get_background_tracking(state: State<'_, AppState>) -> Result<Backgroun
 }
 
 #[tauri::command]
+async fn get_app_status(app: AppHandle, state: State<'_, AppState>) -> Result<AppStatus, String> {
+    Ok(state.updater.get_app_status(&app).await)
+}
+
+#[tauri::command]
 async fn start_update_download(app: AppHandle, state: State<'_, AppState>) -> Result<CommandResult, String> {
     let updater = state.updater.clone();
     tauri::async_runtime::spawn(async move {
@@ -487,6 +492,7 @@ pub fn run() {
             close_window,
             set_background_tracking,
             get_background_tracking,
+            get_app_status,
             start_update_download,
             install_update,
             select_game_exe,

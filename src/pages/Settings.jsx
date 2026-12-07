@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { User, Users, Monitor, Bell, Check, X, AlertCircle, Shield, Lock, ChevronRight, 
-  Eye, EyeOff, ShieldAlert, Fingerprint, Search, Moon, Sun, Camera, Trash2, Loader2, Plus, ExternalLink } from 'lucide-react';
+  Eye, EyeOff, ShieldAlert, Fingerprint, Search, Moon, Sun, Camera, Trash2, Loader2, Plus, ExternalLink, RefreshCw, Download, CheckCircle2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Switch } from '../components/ui/switch';
 import { Input } from '../components/ui/input';
@@ -275,8 +275,14 @@ export default function SettingsPage({ user: currentUser }) {
     { id: 'profile', icon: User, label: 'Kullanıcı Ayarları', sublabel: 'Profil ve Güvenlik' },
     { id: 'accounts', icon: Users, label: 'Bağlı Hesaplar', sublabel: 'Platform Entegrasyonları' },
     { id: 'app', icon: Monitor, label: 'Uygulama Ayarları', sublabel: 'Discord ve Bildirimler' },
+    { id: 'app_status', icon: RefreshCw, label: 'App Durumu', sublabel: 'Sürüm ve Güncellemeler' },
     { id: 'privacy', icon: ShieldAlert, label: 'Gizlilik ve Veri', sublabel: 'Uygulama İzlemeyi Yönet' },
   ];
+
+  const [appStatus, setAppStatus] = useState(null);
+  const [appStatusLoading, setAppStatusLoading] = useState(false);
+  const [updateDownloadState, setUpdateDownloadState] = useState('IDLE');
+  const [updateProgress, setUpdateProgress] = useState(0);
 
   const [supportedGames, setSupportedGames] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -290,12 +296,69 @@ export default function SettingsPage({ user: currentUser }) {
   const [accountRegion, setAccountRegion] = useState('tr1');
   const [accountLoading, setAccountLoading] = useState(false);
 
+  const checkAppStatus = async () => {
+    setAppStatusLoading(true);
+    try {
+      if (window.electronAPI?.getAppStatus) {
+        const res = await window.electronAPI.getAppStatus();
+        setAppStatus(res);
+      } else {
+        const res = await fetch('https://api.github.com/repos/burakbehlull/game-tracker/releases/latest', {
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          const release = await res.json();
+          const latest = (release.tag_name || '').replace(/^v/i, '');
+          setAppStatus({
+            currentVersion: 'Web',
+            latestVersion: latest || null,
+            isUpToDate: true,
+            updateAvailable: false,
+            releaseUrl: release.html_url || null,
+            error: null
+          });
+        }
+      }
+    } catch (err) {
+      setAppStatus({
+        currentVersion: '—',
+        latestVersion: null,
+        isUpToDate: true,
+        updateAvailable: false,
+        releaseUrl: null,
+        error: err?.message || 'Sürüm kontrolü başarısız.'
+      });
+    } finally {
+      setAppStatusLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (window.electronAPI?.onUpdateMessage) {
+      window.electronAPI.onUpdateMessage((payload) => {
+        if (payload?.status === 'DOWNLOAD_PROGRESS') {
+          setUpdateDownloadState('DOWNLOADING');
+          setUpdateProgress(Math.round(payload?.data?.percent || 0));
+        } else if (payload?.status === 'UPDATE_DOWNLOADED') {
+          setUpdateDownloadState('DOWNLOADED');
+          setUpdateProgress(100);
+        } else if (payload?.status === 'UPDATE_ERROR') {
+          setUpdateDownloadState('IDLE');
+          toast({ title: 'Güncelleme Hatası', description: String(payload?.data || 'Güncelleme indirilemedi.') });
+        }
+      });
+    }
+  }, []);
+
   useEffect(() => {
     if (activeTab === 'privacy' && window.electronAPI) {
        window.electronAPI.getSupportedGames().then(setSupportedGames);
     }
     if (activeTab === 'accounts') {
       loadConnectedAccounts();
+    }
+    if (activeTab === 'app_status') {
+      checkAppStatus();
     }
   }, [activeTab]);
 
@@ -1068,6 +1131,119 @@ export default function SettingsPage({ user: currentUser }) {
                     </div>
                   )}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'app_status' && (
+            <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+              <div className="rounded-[2rem] border border-white/5 bg-[#0d1117] p-8 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-primary/10 text-primary">
+                      <RefreshCw className={cn('w-5 h-5', appStatusLoading && 'animate-spin')} />
+                    </div>
+                    <div>
+                      <h1 className="text-lg font-black text-white uppercase tracking-tight">App Durumu</h1>
+                      <p className="text-xs text-gray-500 font-medium">Uygulama sürümü ve güncelleme kontrolü</p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    onClick={checkAppStatus}
+                    disabled={appStatusLoading}
+                    className="rounded-xl border-white/10 bg-white/5 hover:bg-white/10 gap-2"
+                  >
+                    <RefreshCw className={cn('w-4 h-4', appStatusLoading && 'animate-spin')} />
+                    Kontrol Et
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="p-5 rounded-2xl bg-black/30 border border-white/5 space-y-1">
+                    <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Mevcut Sürüm</span>
+                    <div className="text-xl font-black text-white">
+                      {appStatus?.currentVersion ? (appStatus.currentVersion === 'Web' ? 'Web' : `v${appStatus.currentVersion}`) : '—'}
+                    </div>
+                  </div>
+                  <div className="p-5 rounded-2xl bg-black/30 border border-white/5 space-y-1">
+                    <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500">En Güncel Sürüm</span>
+                    <div className="text-xl font-black text-primary">
+                      {appStatus?.latestVersion ? `v${appStatus.latestVersion}` : '—'}
+                    </div>
+                  </div>
+                </div>
+
+                {appStatus?.error && (
+                  <div className="p-4 rounded-2xl bg-destructive/10 border border-destructive/20 text-sm text-destructive flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{appStatus.error}</span>
+                  </div>
+                )}
+
+                {!appStatusLoading && appStatus && !appStatus.error && (
+                  appStatus.updateAvailable ? (
+                    <div className="p-6 rounded-2xl bg-primary/10 border border-primary/25 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="text-sm font-bold text-white">
+                            Yeni sürüm mevcut: <span className="text-primary">v{appStatus.latestVersion}</span>
+                          </div>
+                          <p className="text-xs text-gray-400">
+                            En güncel özellikler ve düzeltmeler için uygulamayı güncelleyin.
+                          </p>
+                        </div>
+                        {updateDownloadState === 'IDLE' && (
+                          <Button
+                            onClick={() => {
+                              setUpdateDownloadState('DOWNLOADING');
+                              window.electronAPI?.startUpdateDownload?.();
+                            }}
+                            className="rounded-xl gap-2"
+                          >
+                            <Download className="w-4 h-4" />
+                            Güncelle
+                          </Button>
+                        )}
+                        {updateDownloadState === 'DOWNLOADED' && (
+                          <Button
+                            onClick={() => window.electronAPI?.installUpdate?.()}
+                            className="rounded-xl gap-2 bg-emerald-600 hover:bg-emerald-500"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            Kurulumu Başlat
+                          </Button>
+                        )}
+                      </div>
+                      {updateDownloadState === 'DOWNLOADING' && (
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs text-gray-300">
+                            <span>Güncelleme indiriliyor...</span>
+                            <span className="font-mono text-primary">{updateProgress}%</span>
+                          </div>
+                          <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-primary transition-all duration-300"
+                              style={{ width: `${updateProgress}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-6 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-3">
+                      <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
+                      <div>
+                        <div className="text-sm font-bold text-emerald-300">En güncel sürümdesiniz</div>
+                        {appStatus.latestVersion && (
+                          <div className="text-xs text-gray-400">
+                            En güncel sürüm: v{appStatus.latestVersion}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                )}
               </div>
             </div>
           )}

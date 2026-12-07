@@ -9,6 +9,17 @@ const GITHUB_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/burakbehlull/game-tracker/releases/latest";
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppStatus {
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub is_up_to_date: bool,
+    pub update_available: bool,
+    pub release_url: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 struct UpdateStatusEvent<T: Serialize> {
     status: String,
     data: Option<T>,
@@ -94,6 +105,72 @@ impl UpdateService {
             }
         }
         false
+    }
+
+    pub async fn get_app_status(&self, app: &AppHandle) -> AppStatus {
+        let current_version = app.package_info().version.to_string();
+        let client = reqwest::Client::builder()
+            .user_agent("GameTracker-Updater")
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+
+        match client
+            .get(GITHUB_LATEST_RELEASE_URL)
+            .header("Cache-Control", "no-cache")
+            .send()
+            .await
+        {
+            Ok(res) if res.status().is_success() => {
+                if let Ok(release) = res.json::<GithubRelease>().await {
+                    let remote_version = release.tag_name.trim_start_matches('v').to_string();
+                    let update_available = Self::is_newer(&remote_version, &current_version);
+                    if update_available {
+                        let asset = release
+                            .assets
+                            .iter()
+                            .find(|a| a.name.ends_with("-setup.exe"))
+                            .or_else(|| release.assets.iter().find(|a| a.name.ends_with(".msi")))
+                            .or_else(|| release.assets.iter().find(|a| a.name.ends_with(".exe")))
+                            .cloned();
+                        *self.latest_release.lock().await =
+                            Some((remote_version.clone(), asset, release.html_url.clone()));
+                    }
+                    return AppStatus {
+                        current_version,
+                        latest_version: Some(remote_version),
+                        is_up_to_date: !update_available,
+                        update_available,
+                        release_url: Some(release.html_url),
+                        error: None,
+                    };
+                }
+                AppStatus {
+                    current_version,
+                    latest_version: None,
+                    is_up_to_date: true,
+                    update_available: false,
+                    release_url: None,
+                    error: Some("Sürüm bilgisi okunamadı.".to_string()),
+                }
+            }
+            Ok(res) => AppStatus {
+                current_version,
+                latest_version: None,
+                is_up_to_date: true,
+                update_available: false,
+                release_url: None,
+                error: Some(format!("GitHub API HTTP {}", res.status())),
+            },
+            Err(e) => AppStatus {
+                current_version,
+                latest_version: None,
+                is_up_to_date: true,
+                update_available: false,
+                release_url: None,
+                error: Some(e.to_string()),
+            },
+        }
     }
 
     pub async fn check_for_updates(&self, app: AppHandle) {

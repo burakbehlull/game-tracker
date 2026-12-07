@@ -74,7 +74,10 @@ pub struct GameTracker {
 impl GameTracker {
     pub fn new() -> Self {
         let api_url = std::env::var("VITE_API_URL")
-            .unwrap_or_else(|_| REMOTE_GAMES_API_URL.to_string());
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| option_env!("VITE_API_URL").map(|s| s.to_string()))
+            .unwrap_or_else(|| REMOTE_GAMES_API_URL.to_string());
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
             .build()

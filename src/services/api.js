@@ -1,5 +1,7 @@
 const isDev = import.meta.env.DEV;
-const API_URL = import.meta.env.VITE_API_URL || (window.electronAPI ? 'http://localhost:3000/api' : '/api');
+const REMOTE_API_URL = 'https://game-tracker-4axf.onrender.com/api';
+const isDesktop = typeof window !== 'undefined' && (window.electronAPI || window.__TAURI_INTERNALS__);
+const API_URL = import.meta.env.VITE_API_URL || (isDesktop ? REMOTE_API_URL : '/api');
 export const WS_URL = import.meta.env.VITE_WS_URL || API_URL.replace('/api', '');
 
 const request = async (url, options = {}) => {

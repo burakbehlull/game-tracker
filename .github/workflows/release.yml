@@ -78,9 +78,19 @@ jobs:
         run: npm ci
 
       - name: Build frontend
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://game-tracker-4axf.onrender.com/api' }}
+          VITE_WS_URL: ${{ vars.VITE_WS_URL || 'https://game-tracker-4axf.onrender.com' }}
+          VITE_IMAGE_BASE_URL: ${{ vars.VITE_IMAGE_BASE_URL || 'https://raw.githubusercontent.com/burakbehlull/game-tracker/main/public/' }}
+          VITE_DOWNLOAD_URL: ${{ vars.VITE_DOWNLOAD_URL || 'https://github.com/burakbehlull/game-tracker/releases/download/v0.0.1/game-tracker-v1.zip' }}
         run: npm run build
 
       - name: Build Tauri Windows (.exe & .msi)
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://game-tracker-4axf.onrender.com/api' }}
+          VITE_WS_URL: ${{ vars.VITE_WS_URL || 'https://game-tracker-4axf.onrender.com' }}
+          VITE_IMAGE_BASE_URL: ${{ vars.VITE_IMAGE_BASE_URL || 'https://raw.githubusercontent.com/burakbehlull/game-tracker/main/public/' }}
+          VITE_DOWNLOAD_URL: ${{ vars.VITE_DOWNLOAD_URL || 'https://github.com/burakbehlull/game-tracker/releases/download/v0.0.1/game-tracker-v1.zip' }}
         run: npm run tauri build
 
       - name: Publish GitHub Release (with CHANGELOG notes)

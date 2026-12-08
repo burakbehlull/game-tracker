@@ -34,57 +34,78 @@ const timingSafeEqualHex = (a, b) => {
 // Register
 router.post('/register', authLimiter, async (req, res) => {
   try {
+    console.log('[Register] Request received:', { 
+      username: req.body.username, 
+      email: req.body.email,
+      hasPassword: !!req.body.password 
+    });
+
     const { username, password, email, globalName } = req.body;
 
     if (!username || !password || !email) {
+      console.log('[Register] Missing fields');
       return res.status(400).json({ error: 'Eksik alanlar var' });
     }
 
     // Enhanced input validation
     if (typeof username !== 'string' || typeof password !== 'string' || typeof email !== 'string') {
+      console.log('[Register] Invalid data format');
       return res.status(400).json({ error: 'Geçersiz veri formatı' });
     }
 
     // Username validation
     if (username.length < 3 || username.length > 20) {
+      console.log('[Register] Invalid username length');
       return res.status(400).json({ error: 'Kullanıcı adı 3-20 karakter arasında olmalıdır' });
     }
     if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+      console.log('[Register] Invalid username format');
       return res.status(400).json({ error: 'Kullanıcı adı sadece harf, rakam ve alt çizgi içerebilir' });
     }
 
     // Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
+      console.log('[Register] Invalid email format');
       return res.status(400).json({ error: 'Geçerli bir e-posta adresi giriniz' });
     }
 
     // Password validation
     if (password.length < 6) {
+      console.log('[Register] Password too short');
       return res.status(400).json({ error: 'Şifre en az 6 karakter olmalıdır' });
     }
+
+    console.log('[Register] Validation passed, checking existing users...');
+
+    console.log('[Register] Validation passed, checking existing users...');
 
     const existingUsers = await User.find({
       $or: [{ username }, { email: email.toLowerCase() }]
     });
 
     if (existingUsers.some(u => u.isVerified !== false)) {
+      console.log('[Register] User already exists');
       return res.status(400).json({ error: 'Kullanıcı adı veya e-posta zaten kullanımda.' });
     }
 
     if (existingUsers.length > 0) {
+      console.log('[Register] Cleaning up unverified users');
       await User.deleteMany({ _id: { $in: existingUsers.map(u => u._id) } });
     }
 
     // Aynı kullanıcı adı veya e-posta için bekleyen eski kayıtları temizle
+    console.log('[Register] Cleaning up old pending registrations');
     await PendingRegistration.deleteMany({
       $or: [{ username }, { email: email.toLowerCase() }]
     });
 
+    console.log('[Register] Generating verification code...');
     const verificationCode = crypto.randomInt(100000, 1000000).toString();
     const hashedVerificationCode = hashToken(verificationCode);
     const passwordHash = await PendingRegistration.hashPassword(password);
 
+    console.log('[Register] Creating pending registration...');
     const pending = new PendingRegistration({
       username,
       passwordHash,
@@ -96,15 +117,21 @@ router.post('/register', authLimiter, async (req, res) => {
     });
 
     await pending.save();
+    console.log('[Register] Pending registration saved:', pending._id);
 
+    console.log('[Register] Preparing email...');
     const htmlEmail = getEmailTemplate(
       'Game Tracker - E-posta Doğrulama',
       'Kaydını tamamlamak için aşağıdaki 6 haneli doğrulama kodunu uygulamaya gir:',
       verificationCode
     );
     
+    console.log('[Register] Sending verification email to:', pending.email);
     // E-posta gönderimi 3 deneme ile yapılır
     const mailRes = await sendEmail(pending.email, 'Game Tracker - E-posta Doğrulama Kodu', htmlEmail, 3);
+    console.log('[Register] Email result:', { status: mailRes?.status, message: mailRes?.message });
+
+    console.log('[Register] Email result:', { status: mailRes?.status, message: mailRes?.message });
 
     if (!mailRes?.status) {
       console.error('[Register] E-posta gönderilemedi:', mailRes?.message || 'Bilinmeyen hata');
@@ -126,10 +153,12 @@ router.post('/register', authLimiter, async (req, res) => {
       message: 'Doğrulama kodu e-posta adresinize gönderildi.'
     });
   } catch (error) {
-    console.error('[Auth API Error]', error);
+    console.error('[Auth API Error - Register]', error);
+    console.error('[Auth API Error - Stack]', error.stack);
     res.status(500).json({ 
       error: 'İşlem başarısız.', 
-      message: error.message 
+      message: error.message,
+      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
   }
 });

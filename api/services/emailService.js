@@ -33,9 +33,19 @@ class mailSender {
 		
 		this.loadEnvFiles();
 
+		// Debug: Environment variables kontrolü
+		console.log('[Mail Service] Environment variables check:', {
+			SMTP_HOST: process.env.SMTP_HOST || 'MISSING',
+			SMTP_PORT: process.env.SMTP_PORT || 'MISSING',
+			SMTP_USER: process.env.SMTP_USER ? 'SET' : 'MISSING',
+			SMTP_PASS: process.env.SMTP_PASS ? 'SET' : 'MISSING',
+			SMTP_FROM_EMAIL: process.env.SMTP_FROM_EMAIL || 'MISSING',
+			SMTP_FROM_NAME: process.env.SMTP_FROM_NAME || 'MISSING'
+		});
+
 		// SMTP bilgileri kontrolü
 		if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-			console.warn('[Mail Service] SMTP yapılandırması eksik:', {
+			console.error('[Mail Service] SMTP yapılandırması eksik:', {
 				host: !!process.env.SMTP_HOST,
 				user: !!process.env.SMTP_USER,
 				pass: !!process.env.SMTP_PASS

@@ -84,17 +84,24 @@ router.post('/register', authLimiter, async (req, res) => {
       $or: [{ username }, { email: email.toLowerCase() }]
     });
 
+    console.log('[Register] Found existing users:', existingUsers.length);
+
     if (existingUsers.some(u => u.isVerified !== false)) {
-      console.log('[Register] User already exists');
+      console.log('[Register] User already exists (verified)');
       return res.status(400).json({ error: 'Kullanıcı adı veya e-posta zaten kullanımda.' });
     }
 
     if (existingUsers.length > 0) {
-      console.log('[Register] Cleaning up unverified users');
+      console.log('[Register] Cleaning up', existingUsers.length, 'unverified users');
       await User.deleteMany({ _id: { $in: existingUsers.map(u => u._id) } });
+      console.log('[Register] Cleanup complete');
     }
 
-    console.log('[Register] Creating user directly (email verification disabled temporarily due to SMTP issues)...');
+    console.log('[Register] ========== CREATING NEW USER ==========');
+    console.log('[Register] Username:', username);
+    console.log('[Register] Email:', email.toLowerCase());
+    console.log('[Register] GlobalName:', globalName || 'not provided');
+    console.log('[Register] Email verification: DISABLED (temporary - SMTP port blocked on Render.com)');
     
     const user = new User({
       username,
@@ -104,10 +111,18 @@ router.post('/register', authLimiter, async (req, res) => {
       isVerified: true // Email verification bypass
     });
 
+    console.log('[Register] Saving user to database...');
     await user.save();
-    console.log('[Register] User created successfully:', user._id);
+    console.log('[Register] ========== USER SAVED SUCCESSFULLY ==========');
+    console.log('[Register] User ID:', user._id);
+    console.log('[Register] Created at:', user.createdAt);
+
+    console.log('[Register] ========== USER SAVED SUCCESSFULLY ==========');
+    console.log('[Register] User ID:', user._id);
+    console.log('[Register] Created at:', user.createdAt);
 
     // Create login history record
+    console.log('[Register] Creating login history record...');
     await LoginHistoryService.createLoginRecord(
       user._id,
       user.username,
@@ -116,15 +131,20 @@ router.post('/register', authLimiter, async (req, res) => {
       'register',
       true
     );
+    console.log('[Register] Login history record created');
 
     // Generate token
+    console.log('[Register] Generating JWT token...');
     const token = jwt.sign(
       { userId: user._id, tokenVersion: user.tokenVersion || 0 },
       ACTUAL_SECRET,
       { expiresIn: '7d' }
     );
+    console.log('[Register] JWT token generated (expires in 7 days)');
 
-    console.log(`[Register] Registration successful: ${user.username} - ${user.email}`);
+    console.log('[Register] ========== REGISTRATION COMPLETE ==========');
+    console.log('[Register] Success:', { username: user.username, email: user.email });
+    
     res.status(201).json({
       token,
       user: {

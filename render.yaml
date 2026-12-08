@@ -21,7 +21,3 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
-      - key: MAIL_WEBHOOK_URL
-        sync: false
-      - key: MAIL_WEBHOOK_SECRET
-        sync: false

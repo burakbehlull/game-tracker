@@ -1,3 +1,4 @@
+const sgMail = require('@sendgrid/mail');
 const nodemailer = require('nodemailer');
 const dns = require('dns');
 
@@ -10,6 +11,19 @@ class mailSender {
 	constructor() {
 		this.transporter = null;
 		this.isConfigured = false;
+		this.useSendGrid = false;
+	}
+
+	configureSendGrid() {
+		// SendGrid API Key kontrolü
+		if (process.env.SENDGRID_API_KEY) {
+			sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+			this.useSendGrid = true;
+			this.isConfigured = true;
+			console.log('[Mail Service] SendGrid yapılandırması yüklendi');
+			return true;
+		}
+		return false;
 	}
 
 	getTransporter() {
@@ -54,7 +68,7 @@ class mailSender {
 			console.warn('[Mail Service] SMTP_PASS çok kısa görünüyor, lütfen kontrol edin');
 		}
 		
-		console.log('[Mail Service] SMTP yapılandırması yüklendi:', {
+		console.log('[Mail Service] Nodemailer yapılandırması yüklendi:', {
 			user: process.env.SMTP_USER,
 			rawPassLength: rawPass.length,
 			cleanPassLength: cleanPass.length,
@@ -86,7 +100,54 @@ class mailSender {
 		return this.transporter;
 	}
 
+	async sendWithSendGrid(targetEmail, { text, html, title }) {
+		const fromEmail = process.env.SENDGRID_FROM_EMAIL || process.env.SMTP_USER || 'noreply@gametracker.com';
+		
+		const msg = {
+			to: targetEmail,
+			from: {
+				email: fromEmail,
+				name: 'Game Tracker'
+			},
+			subject: title,
+			text: text || '',
+			html: html
+		};
+
+		try {
+			const response = await sgMail.send(msg);
+			console.log(`[SendGrid Başarılı] ${targetEmail} - Response: ${response[0].statusCode}`);
+			return { 
+				status: true, 
+				data: response,
+				provider: 'sendgrid'
+			};
+		} catch (error) {
+			console.error('[SendGrid Hatası]:', error.message);
+			if (error.response) {
+				console.error('[SendGrid Response]:', error.response.body);
+			}
+			return { 
+				status: false, 
+				error: error,
+				message: error.message,
+				provider: 'sendgrid'
+			};
+		}
+	}
+
 	async send(targetEmail, { text, html, title }, retries = 3) {
+		// SendGrid varsa önce onu kullan
+		if (!this.useSendGrid && !this.isConfigured) {
+			this.configureSendGrid();
+		}
+
+		if (this.useSendGrid) {
+			console.log('[Mail] SendGrid ile gönderiliyor:', targetEmail);
+			return await this.sendWithSendGrid(targetEmail, { text, html, title });
+		}
+
+		// SendGrid yoksa Nodemailer'a düş
 		const transporter = this.getTransporter();
 		
 		// SMTP ayarları yoksa başarısız dön
@@ -95,11 +156,12 @@ class mailSender {
 			return { 
 				status: false, 
 				error: new Error('SMTP not configured'),
-				message: 'E-posta servisi yapılandırılmamış' 
+				message: 'E-posta servisi yapılandırılmamış',
+				provider: 'none'
 			};
 		}
 
-		console.log(`[Mail] Gönderiliyor: ${targetEmail} (${retries} deneme hakkı)`);
+		console.log(`[Mail] Nodemailer ile gönderiliyor: ${targetEmail} (${retries} deneme hakkı)`);
 
 		const mailOptions = {
 			from: `"Game Tracker" <${process.env.SMTP_USER}>`,
@@ -113,7 +175,11 @@ class mailSender {
 			try {
 				const info = await transporter.sendMail(mailOptions);
 				console.log(`[Mail Başarılı] ${targetEmail} - ID: ${info.messageId}`);
-				return { status: true, data: info };
+				return { 
+					status: true, 
+					data: info,
+					provider: 'nodemailer'
+				};
 			} catch (err) {
 				console.error(`[Mail Hatası - Deneme ${attempt}/${retries}]:`, err.message);
 				
@@ -122,7 +188,8 @@ class mailSender {
 					return { 
 						status: false, 
 						error: err,
-						message: err.message 
+						message: err.message,
+						provider: 'nodemailer'
 					};
 				}
 				
@@ -134,7 +201,8 @@ class mailSender {
 		return { 
 			status: false, 
 			error: new Error('Max retries reached'),
-			message: 'E-posta gönderilemedi' 
+			message: 'E-posta gönderilemedi',
+			provider: 'nodemailer'
 		};
 	}
 }

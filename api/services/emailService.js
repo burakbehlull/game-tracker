@@ -90,6 +90,32 @@ class mailSender {
 const mailService = new mailSender();
 
 const sendEmail = async (to, subject, htmlContent) => {
+  // Render Free planı SMTP (465/587) portlarını blokladığı için HTTPS (443) Webhook desteği
+  if (process.env.MAIL_WEBHOOK_URL) {
+    try {
+      const res = await fetch(process.env.MAIL_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          secret: process.env.MAIL_WEBHOOK_SECRET || '',
+          to,
+          subject,
+          html: htmlContent
+        })
+      });
+      if (res.ok) {
+        console.log('[Mail/Webhook Başarılı]:', to);
+        return { status: true };
+      }
+      const errText = await res.text();
+      console.error('[Mail/Webhook Hatası]:', res.status, errText);
+      return { status: false, error: new Error(errText) };
+    } catch (err) {
+      console.error('[Mail/Webhook İstisnası]:', err.message);
+      return { status: false, error: err };
+    }
+  }
+
   return await mailService.send(to, { title: subject, html: htmlContent });
 };
 

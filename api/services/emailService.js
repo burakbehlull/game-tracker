@@ -11,23 +11,27 @@ class mailSender {
 		this.transporter = null;
 	}
 
-	getTransporter() {
-		if (this.transporter) return this.transporter;
+	ensureEnv() {
 		if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
 			const path = require('path');
 			const dotenv = require('dotenv');
 			dotenv.config({ path: path.resolve(__dirname, '../../.env.local') });
 			dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 		}
+	}
+
+	createTransporter(port, secure) {
+		this.ensureEnv();
 		const cleanPass = process.env.SMTP_PASS ? process.env.SMTP_PASS.replace(/\s+/g, '') : '';
-		this.transporter = nodemailer.createTransport({
+		return nodemailer.createTransport({
 			host: 'smtp.gmail.com',
-			port: 465, // Port 465 genellikle bulutlarda daha kararlıdır
-			secure: true,
-			family: 4, // Kesinlikle IPv4 zorlaması
-			connectionTimeout: 10000,
-			greetingTimeout: 10000,
-			socketTimeout: 15000,
+			port,
+			secure,
+			requireTLS: !secure,
+			family: 4,
+			connectionTimeout: 6000,
+			greetingTimeout: 6000,
+			socketTimeout: 10000,
 			auth: {
 				user: process.env.SMTP_USER,
 				pass: cleanPass
@@ -37,12 +41,24 @@ class mailSender {
 				servername: 'smtp.gmail.com'
 			}
 		});
-		return this.transporter;
+	}
+
+	async sendWithTransporter(transporter, mailOptions) {
+		return new Promise((resolve) => {
+			transporter.sendMail(mailOptions, (err, data) => {
+				if (err) {
+					resolve({ status: false, error: err });
+				} else {
+					resolve({ status: true, data });
+				}
+			});
+		});
 	}
 
 	async send(targetEmail, { text, html, title }) {
+		this.ensureEnv();
 		console.log(`[Mail] Gönderiliyor: ${targetEmail}`);
-		
+
 		const mailOptions = {
 			from: `"Game Tracker" <${process.env.SMTP_USER}>`,
 			to: targetEmail,
@@ -50,18 +66,24 @@ class mailSender {
 			text: text || '',
 			html: html
 		};
-		
-		return new Promise((resolve) => {
-			this.getTransporter().sendMail(mailOptions, (err, data) => {
-				if(err) {
-					console.error("[Mail Hatası]: ", err.message);
-					resolve({ status: false, error: err });
-				} else {
-					console.log("[Mail Başarılı]");
-					resolve({ status: true, data: data });
-				}
-			});
-		});
+
+		// 1. Port 465 (SMTPS) dene
+		const res465 = await this.sendWithTransporter(this.createTransporter(465, true), mailOptions);
+		if (res465.status) {
+			console.log('[Mail Başarılı (465)]');
+			return res465;
+		}
+		console.error('[Mail Hatası (465)]:', res465.error?.code || '', res465.error?.message);
+
+		// 2. Port 587 (STARTTLS) fallback
+		const res587 = await this.sendWithTransporter(this.createTransporter(587, false), mailOptions);
+		if (res587.status) {
+			console.log('[Mail Başarılı (587)]');
+			return res587;
+		}
+		console.error('[Mail Hatası (587)]:', res587.error?.code || '', res587.error?.message);
+
+		return res587;
 	}
 }
 

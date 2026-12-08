@@ -25,6 +25,9 @@ class mailSender {
 			port: 465, // Port 465 genellikle bulutlarda daha kararlıdır
 			secure: true,
 			family: 4, // Kesinlikle IPv4 zorlaması
+			connectionTimeout: 10000,
+			greetingTimeout: 10000,
+			socketTimeout: 15000,
 			auth: {
 				user: process.env.SMTP_USER,
 				pass: cleanPass

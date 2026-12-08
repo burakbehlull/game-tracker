@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const PendingRegistration = require('../models/PendingRegistration');
 const BadgeService = require('../services/badgeService');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
@@ -75,38 +76,43 @@ router.post('/register', authLimiter, async (req, res) => {
       await User.deleteMany({ _id: { $in: existingUsers.map(u => u._id) } });
     }
 
+    // Aynı kullanıcı adı veya e-posta için bekleyen eski kayıtları temizle
+    await PendingRegistration.deleteMany({
+      $or: [{ username }, { email: email.toLowerCase() }]
+    });
+
     const verificationCode = crypto.randomInt(100000, 1000000).toString();
     const hashedVerificationCode = hashToken(verificationCode);
+    const passwordHash = await PendingRegistration.hashPassword(password);
 
-    const user = new User({
+    const pending = new PendingRegistration({
       username,
-      password,
+      passwordHash,
       email: email.toLowerCase(),
       globalName,
       verificationCode: hashedVerificationCode,
-      verificationCodeExpires: new Date(Date.now() + 15 * 60 * 1000),
-      verificationAttempts: 0,
-      isVerified: false
+      attempts: 0,
+      expiresAt: new Date(Date.now() + 15 * 60 * 1000)
     });
-    
-    await user.save();
+
+    await pending.save();
 
     const htmlEmail = getEmailTemplate(
       'Game Tracker - E-posta Doğrulama',
       'Kaydını tamamlamak için aşağıdaki 6 haneli doğrulama kodunu uygulamaya gir:',
       verificationCode
     );
-    const mailRes = await sendEmail(user.email, 'Game Tracker - E-posta Doğrulama Kodu', htmlEmail);
+    const mailRes = await sendEmail(pending.email, 'Game Tracker - E-posta Doğrulama Kodu', htmlEmail);
 
     if (!mailRes?.status) {
-      await User.deleteOne({ _id: user._id });
+      await PendingRegistration.deleteOne({ _id: pending._id });
       return res.status(500).json({ error: 'Doğrulama e-postası gönderilemedi. Lütfen tekrar deneyin.' });
     }
 
     res.status(201).json({
       requiresVerification: true,
-      userId: user._id,
-      email: user.email,
+      userId: pending._id,
+      email: pending.email,
       message: 'Doğrulama kodu e-posta adresinize gönderildi.'
     });
   } catch (error) {
@@ -127,47 +133,65 @@ router.post('/verify-email', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Geçersiz doğrulama parametreleri.' });
     }
 
-    const user = await User.findById(userId);
-    if (!user) return res.status(404).json({ error: 'Kullanıcı bulunamadı' });
+    const pending = await PendingRegistration.findById(userId);
+    if (!pending) {
+      return res.status(404).json({ error: 'Doğrulama kaydı bulunamadı veya süresi doldu. Lütfen tekrar kayıt olun.' });
+    }
 
-    if (user.isVerified) return res.status(400).json({ error: 'Kullanıcı zaten doğrulandı.' });
-
-    if (!user.verificationCode || !user.verificationCodeExpires || user.verificationCodeExpires < new Date()) {
+    if (pending.expiresAt < new Date()) {
+      await PendingRegistration.deleteOne({ _id: pending._id });
       return res.status(400).json({ error: 'Doğrulama kodunun süresi dolmuş. Lütfen tekrar kayıt olun.' });
     }
 
-    if ((user.verificationAttempts || 0) >= 5) {
-      user.verificationCode = undefined;
-      user.verificationCodeExpires = undefined;
-      await user.save();
+    if ((pending.attempts || 0) >= 5) {
+      await PendingRegistration.deleteOne({ _id: pending._id });
       return res.status(429).json({ error: 'Çok fazla hatalı deneme. Lütfen tekrar kayıt olun.' });
     }
 
     const incomingHash = hashToken(code.trim());
-    if (!timingSafeEqualHex(user.verificationCode, incomingHash)) {
-      user.verificationAttempts = (user.verificationAttempts || 0) + 1;
-      await user.save();
+    if (!timingSafeEqualHex(pending.verificationCode, incomingHash)) {
+      pending.attempts = (pending.attempts || 0) + 1;
+      await pending.save();
       return res.status(400).json({ error: 'Hatalı doğrulama kodu.' });
     }
 
-    user.isVerified = true;
-    user.verificationCode = undefined;
-    user.verificationCodeExpires = undefined;
-    user.verificationAttempts = 0;
-    await user.save();
+    // Kod doğruysa kullanıcıyı şimdi gerçek User koleksiyonuna kaydet
+    const conflict = await User.findOne({
+      $or: [{ username: pending.username }, { email: pending.email }]
+    });
+    if (conflict) {
+      await PendingRegistration.deleteOne({ _id: pending._id });
+      return res.status(400).json({ error: 'Kullanıcı adı veya e-posta zaten kullanımda.' });
+    }
+
+    const user = new User({
+      username: pending.username,
+      password: pending.passwordHash,
+      email: pending.email,
+      globalName: pending.globalName,
+      isVerified: true
+    });
+    // passwordHash zaten bcrypt ile hashlenmiş olduğu için pre-save hook'unu atlayarak doğrudan ekle
+    await User.collection.insertOne({
+      ...user.toObject(),
+      password: pending.passwordHash,
+      createdAt: new Date()
+    });
+    const createdUser = await User.findOne({ email: pending.email });
+
+    await PendingRegistration.deleteOne({ _id: pending._id });
 
     await LoginHistoryService.createLoginRecord(
-      user._id,
-      user.username,
-      user.email,
+      createdUser._id,
+      createdUser.username,
+      createdUser.email,
       req,
       'register',
       true
     );
 
-    // Giriş yapıp token ver
     const token = jwt.sign(
-      { userId: user._id, tokenVersion: user.tokenVersion || 0 },
+      { userId: createdUser._id, tokenVersion: createdUser.tokenVersion || 0 },
       ACTUAL_SECRET,
       { expiresIn: '7d' }
     );
@@ -175,10 +199,10 @@ router.post('/verify-email', authLimiter, async (req, res) => {
     res.json({
       token,
       user: {
-        id: user._id,
-        username: user.username,
-        email: user.email,
-        globalName: user.globalName
+        id: createdUser._id,
+        username: createdUser.username,
+        email: createdUser.email,
+        globalName: createdUser.globalName
       }
     });
 

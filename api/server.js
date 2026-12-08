@@ -1,19 +1,13 @@
 // Backend logic integrated into Electron process
 const path = require('path');
-require('dotenv').config();
 
-// SMTP environment variable check and fallback loading
-console.log('[Startup] Checking SMTP configuration...');
-console.log('[Startup] SMTP_USER:', process.env.SMTP_USER ? '✓ Found' : '✗ Missing');
-console.log('[Startup] SMTP_PASS:', process.env.SMTP_PASS ? `✓ Found (${process.env.SMTP_PASS.length} chars)` : '✗ Missing');
-
-if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-  console.log('[Startup] SMTP vars missing, trying fallback .env files...');
-  require('dotenv').config({ path: path.resolve(__dirname, '../.env.local') });
+// Load .env from api directory first, then root
+require('dotenv').config({ path: path.resolve(__dirname, '.env') });
+if (!process.env.SMTP_HOST) {
   require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
-  console.log('[Startup] After fallback - SMTP_USER:', process.env.SMTP_USER ? '✓ Found' : '✗ Missing');
-  console.log('[Startup] After fallback - SMTP_PASS:', process.env.SMTP_PASS ? `✓ Found (${process.env.SMTP_PASS.length} chars)` : '✗ Missing');
 }
+
+console.log('[Startup] Environment loaded from .env file');
 const express = require('express');
 const http = require('http');
 const mongoose = require('mongoose');

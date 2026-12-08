@@ -13,18 +13,15 @@ class mailSender {
 	}
 
 	loadEnvFiles() {
-		// Çoklu .env dosyası desteği
+		// Load .env file from api directory first, then root directory
 		if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
 			const path = require('path');
 			const dotenv = require('dotenv');
 			
-			// api/.env'yi önce dene
+			// Try api/.env first
 			dotenv.config({ path: path.resolve(__dirname, '../.env') });
 			
-			// Hala yoksa root .env dosyalarını dene
-			if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-				dotenv.config({ path: path.resolve(__dirname, '../../.env.local') });
-			}
+			// If still not found, try root .env
 			if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
 				dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 			}

@@ -85,7 +85,6 @@ class mailSender {
 		console.log('[Mail] ========== EMAIL SEND START ==========');
 		console.log('[Mail] Target:', targetEmail);
 		console.log('[Mail] Subject:', title);
-		console.log('[Mail] From:', process.env.SMTP_USER);
 		console.log('[Mail] Timestamp:', new Date().toISOString());
 
 		const transporter = this.getTransporter();
@@ -94,8 +93,14 @@ class mailSender {
 			return { status: false, error: new Error('SMTP not configured'), message: 'E-posta servisi yapılandırılmamış' };
 		}
 
+		// Use verified sender email or fallback to SMTP_USER
+		const fromEmail = process.env.SMTP_FROM_EMAIL || 'gametrackersupportteam@gmail.com';
+		const fromName = process.env.SMTP_FROM_NAME || 'Game Tracker';
+
+		console.log('[Mail] From:', `${fromName} <${fromEmail}>`);
+
 		const mailOptions = {
-			from: `"Game Tracker" <${process.env.SMTP_USER}>`,
+			from: `"${fromName}" <${fromEmail}>`,
 			to: targetEmail,
 			subject: title,
 			text: text || '',

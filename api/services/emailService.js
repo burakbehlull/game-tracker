@@ -193,30 +193,3 @@ const getEmailTemplate = (title, content, codeText = null) => {
 };
 
 module.exports = { sendEmail, getEmailTemplate };
-
-const escapeHtml = (str) => {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-};
-
-const getEmailTemplate = (title, content, codeText = null) => {
-  const codeBlock = codeText
-    ? `<div style="background: #18181b; padding: 20px; border-radius: 8px; text-align: center; font-size: 30px; font-weight: bold; color: #a78bfa; letter-spacing: 5px;">
-        ${escapeHtml(codeText)}
-      </div>`
-    : '';
-  return `
-    <div style="font-family: Arial, sans-serif; background: #09090b; color: #fff; padding: 20px; border-radius: 10px; border: 1px solid #333;">
-      <h2 style="color: #8b5cf6;">${escapeHtml(title || 'Game Tracker')}</h2>
-      <p>${escapeHtml(content)}</p>
-      ${codeBlock}
-    </div>
-  `;
-};
-
-module.exports = { sendEmail, getEmailTemplate };

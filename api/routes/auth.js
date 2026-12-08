@@ -102,13 +102,23 @@ router.post('/register', authLimiter, async (req, res) => {
       'Kaydını tamamlamak için aşağıdaki 6 haneli doğrulama kodunu uygulamaya gir:',
       verificationCode
     );
-    const mailRes = await sendEmail(pending.email, 'Game Tracker - E-posta Doğrulama Kodu', htmlEmail);
+    
+    // E-posta gönderimi 3 deneme ile yapılır
+    const mailRes = await sendEmail(pending.email, 'Game Tracker - E-posta Doğrulama Kodu', htmlEmail, 3);
 
     if (!mailRes?.status) {
+      console.error('[Register] E-posta gönderilemedi:', mailRes?.message || 'Bilinmeyen hata');
       await PendingRegistration.deleteOne({ _id: pending._id });
-      return res.status(500).json({ error: 'Doğrulama e-postası gönderilemedi. Lütfen tekrar deneyin.' });
+      
+      // Daha detaylı hata mesajı
+      const errorDetail = mailRes?.message || 'E-posta servisi şu anda kullanılamıyor';
+      return res.status(500).json({ 
+        error: 'Doğrulama e-postası gönderilemedi. Lütfen tekrar deneyin.', 
+        detail: process.env.NODE_ENV === 'development' ? errorDetail : undefined
+      });
     }
 
+    console.log(`[Register] Kayıt başarılı: ${pending.username} - ${pending.email}`);
     res.status(201).json({
       requiresVerification: true,
       userId: pending._id,

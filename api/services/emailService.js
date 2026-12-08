@@ -63,19 +63,24 @@ class mailSender {
 		
 		this.transporter = nodemailer.createTransport({
 			host: 'smtp.gmail.com',
-			port: 465,
-			secure: true,
-			family: 4,
+			port: 587, // 465 yerine 587 kullan (STARTTLS)
+			secure: false, // false olmalı 587 için
+			family: 4, // IPv4'ü zorla
 			auth: {
 				user: process.env.SMTP_USER,
 				pass: cleanPass
 			},
 			tls: {
 				rejectUnauthorized: true,
-				servername: 'smtp.gmail.com'
+				servername: 'smtp.gmail.com',
+				ciphers: 'SSLv3'
 			},
 			connectionTimeout: 10000, // 10 saniye timeout
 			greetingTimeout: 5000, // 5 saniye greeting timeout
+			socketTimeout: 10000, // Socket timeout
+			dnsTimeout: 5000, // DNS timeout
+			// IPv6'yı tamamen devre dışı bırak
+			localAddress: undefined,
 		});
 		
 		return this.transporter;

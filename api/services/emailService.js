@@ -13,34 +13,43 @@ class mailSender {
 		
 		console.log('[Mail Service] Creating new transporter...');
 		console.log('[Mail Service] Environment check:', {
+			SMTP_HOST: process.env.SMTP_HOST || 'smtp.gmail.com (default)',
+			SMTP_PORT: process.env.SMTP_PORT || '465 (default)',
 			SMTP_USER: process.env.SMTP_USER ? 'SET' : 'MISSING',
 			SMTP_PASS: process.env.SMTP_PASS ? `SET (${process.env.SMTP_PASS.length} chars)` : 'MISSING',
 			NODE_ENV: process.env.NODE_ENV || 'not set'
 		});
 		
-		const cleanPass = process.env.SMTP_PASS ? process.env.SMTP_PASS.replace(/\s+/g, '') : '';
+		if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+			console.error('[Mail Service] SMTP credentials missing!');
+			return null;
+		}
+		
+		const cleanPass = process.env.SMTP_PASS.replace(/\s+/g, '');
+		const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
+		const smtpPort = parseInt(process.env.SMTP_PORT || '465');
+		const isSecure = smtpPort === 465;
 		
 		console.log('[Mail Service] SMTP_PASS cleanup:', {
-			original_length: process.env.SMTP_PASS ? process.env.SMTP_PASS.length : 0,
+			original_length: process.env.SMTP_PASS.length,
 			cleaned_length: cleanPass.length,
-			removed_chars: process.env.SMTP_PASS ? process.env.SMTP_PASS.length - cleanPass.length : 0
+			removed_chars: process.env.SMTP_PASS.length - cleanPass.length
 		});
 		
 		const smtpConfig = {
-			host: 'smtp.gmail.com',
-			port: 465,
-			secure: true,
+			host: smtpHost,
+			port: smtpPort,
+			secure: isSecure,
 			auth: {
 				user: process.env.SMTP_USER,
 				pass: cleanPass
 			},
 			tls: {
-				rejectUnauthorized: true,
-				servername: 'smtp.gmail.com'
+				rejectUnauthorized: true
 			},
-			connectionTimeout: 15000,
-			greetingTimeout: 10000,
-			socketTimeout: 15000,
+			connectionTimeout: 20000,
+			greetingTimeout: 15000,
+			socketTimeout: 20000,
 			logger: true,
 			debug: true
 		};
@@ -62,9 +71,7 @@ class mailSender {
 				console.error('[Mail Service] SMTP connection test FAILED:', {
 					error: error.message,
 					code: error.code,
-					command: error.command,
-					responseCode: error.responseCode,
-					response: error.response
+					command: error.command
 				});
 			} else {
 				console.log('[Mail Service] SMTP connection test SUCCESS!');
@@ -81,6 +88,12 @@ class mailSender {
 		console.log('[Mail] From:', process.env.SMTP_USER);
 		console.log('[Mail] Timestamp:', new Date().toISOString());
 
+		const transporter = this.getTransporter();
+		if (!transporter) {
+			console.error('[Mail] Cannot send email - transporter not configured');
+			return { status: false, error: new Error('SMTP not configured'), message: 'E-posta servisi yapılandırılmamış' };
+		}
+
 		const mailOptions = {
 			from: `"Game Tracker" <${process.env.SMTP_USER}>`,
 			to: targetEmail,
@@ -89,19 +102,13 @@ class mailSender {
 			html: html
 		};
 
-		console.log('[Mail] Mail options prepared:', {
-			from: mailOptions.from,
-			to: mailOptions.to,
-			subject: mailOptions.subject,
-			hasText: !!mailOptions.text,
-			hasHtml: !!mailOptions.html
-		});
+		console.log('[Mail] Mail options prepared');
 
 		return new Promise((resolve) => {
 			console.log('[Mail] Calling sendMail...');
 			const startTime = Date.now();
 			
-			this.getTransporter().sendMail(mailOptions, (err, data) => {
+			transporter.sendMail(mailOptions, (err, data) => {
 				const duration = Date.now() - startTime;
 				console.log(`[Mail] sendMail callback received after ${duration}ms`);
 				
@@ -109,17 +116,12 @@ class mailSender {
 					console.error('[Mail] ========== EMAIL SEND FAILED ==========');
 					console.error('[Mail] Error message:', err.message);
 					console.error('[Mail] Error code:', err.code);
-					console.error('[Mail] Error command:', err.command);
-					console.error('[Mail] Error response:', err.response);
-					console.error('[Mail] Error stack:', err.stack);
 					console.error('[Mail] Duration:', duration + 'ms');
 					resolve({ status: false, error: err, message: err.message });
 				} else {
 					console.log('[Mail] ========== EMAIL SEND SUCCESS ==========');
 					console.log('[Mail] Message ID:', data.messageId);
 					console.log('[Mail] Response:', data.response);
-					console.log('[Mail] Accepted:', data.accepted);
-					console.log('[Mail] Rejected:', data.rejected);
 					console.log('[Mail] Duration:', duration + 'ms');
 					resolve({ status: true, data: data });
 				}

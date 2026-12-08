@@ -54,19 +54,26 @@ class mailSender {
 			.trim();
 		
 		const smtpConfig = {
-			host: process.env.SMTP_HOST || 'smtp-relay.brevo.com',
+			host: process.env.SMTP_HOST || 'smtp.gmail.com',
 			port: parseInt(process.env.SMTP_PORT || '587'),
-			secure: false, // 587 için false olmalı (STARTTLS)
+			secure: false, // 587 için false (STARTTLS kullanır)
 			auth: {
 				user: process.env.SMTP_USER,
 				pass: cleanPass
 			},
-			connectionTimeout: 15000, // 15 saniye
-			greetingTimeout: 10000,
-			socketTimeout: 15000,
-			pool: true, // Connection pooling
-			maxConnections: 5,
-			maxMessages: 10,
+			// Render.com ve cloud platformlar için özel ayarlar
+			tls: {
+				rejectUnauthorized: true,
+				minVersion: 'TLSv1.2'
+			},
+			connectionTimeout: 20000, // 20 saniye (Render için daha uzun)
+			greetingTimeout: 15000,
+			socketTimeout: 20000,
+			pool: false, // Render.com için pool kapalı daha iyi
+			maxConnections: 1,
+			rateLimit: 1, // Saniyede 1 email (rate limit'e takılmamak için)
+			logger: false, // Debug logging kapalı
+			debug: false
 		};
 		
 		console.log('[Mail Service] SMTP yapılandırması yüklendi:', {

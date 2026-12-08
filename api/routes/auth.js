@@ -94,63 +94,46 @@ router.post('/register', authLimiter, async (req, res) => {
       await User.deleteMany({ _id: { $in: existingUsers.map(u => u._id) } });
     }
 
-    // Aynı kullanıcı adı veya e-posta için bekleyen eski kayıtları temizle
-    console.log('[Register] Cleaning up old pending registrations');
-    await PendingRegistration.deleteMany({
-      $or: [{ username }, { email: email.toLowerCase() }]
-    });
-
-    console.log('[Register] Generating verification code...');
-    const verificationCode = crypto.randomInt(100000, 1000000).toString();
-    const hashedVerificationCode = hashToken(verificationCode);
-    const passwordHash = await PendingRegistration.hashPassword(password);
-
-    console.log('[Register] Creating pending registration...');
-    const pending = new PendingRegistration({
+    console.log('[Register] Creating user directly (email verification disabled temporarily due to SMTP issues)...');
+    
+    const user = new User({
       username,
-      passwordHash,
+      password,
       email: email.toLowerCase(),
       globalName,
-      verificationCode: hashedVerificationCode,
-      attempts: 0,
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000)
+      isVerified: true // Email verification bypass
     });
 
-    await pending.save();
-    console.log('[Register] Pending registration saved:', pending._id);
+    await user.save();
+    console.log('[Register] User created successfully:', user._id);
 
-    console.log('[Register] Preparing email...');
-    const htmlEmail = getEmailTemplate(
-      'Game Tracker - E-posta Doğrulama',
-      'Kaydını tamamlamak için aşağıdaki 6 haneli doğrulama kodunu uygulamaya gir:',
-      verificationCode
+    // Create login history record
+    await LoginHistoryService.createLoginRecord(
+      user._id,
+      user.username,
+      user.email,
+      req,
+      'register',
+      true
     );
-    
-    console.log('[Register] Sending verification email to:', pending.email);
-    // E-posta gönderimi 3 deneme ile yapılır
-    const mailRes = await sendEmail(pending.email, 'Game Tracker - E-posta Doğrulama Kodu', htmlEmail, 3);
-    console.log('[Register] Email result:', { status: mailRes?.status, message: mailRes?.message });
 
-    console.log('[Register] Email result:', { status: mailRes?.status, message: mailRes?.message });
+    // Generate token
+    const token = jwt.sign(
+      { userId: user._id, tokenVersion: user.tokenVersion || 0 },
+      ACTUAL_SECRET,
+      { expiresIn: '7d' }
+    );
 
-    if (!mailRes?.status) {
-      console.error('[Register] E-posta gönderilemedi:', mailRes?.message || 'Bilinmeyen hata');
-      await PendingRegistration.deleteOne({ _id: pending._id });
-      
-      // Daha detaylı hata mesajı
-      const errorDetail = mailRes?.message || 'E-posta servisi şu anda kullanılamıyor';
-      return res.status(500).json({ 
-        error: 'Doğrulama e-postası gönderilemedi. Lütfen tekrar deneyin.', 
-        detail: process.env.NODE_ENV === 'development' ? errorDetail : undefined
-      });
-    }
-
-    console.log(`[Register] Kayıt başarılı: ${pending.username} - ${pending.email}`);
+    console.log(`[Register] Registration successful: ${user.username} - ${user.email}`);
     res.status(201).json({
-      requiresVerification: true,
-      userId: pending._id,
-      email: pending.email,
-      message: 'Doğrulama kodu e-posta adresinize gönderildi.'
+      token,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        globalName: user.globalName
+      },
+      message: 'Kayıt başarılı! Giriş yapabilirsiniz.'
     });
   } catch (error) {
     console.error('[Auth API Error - Register]', error);

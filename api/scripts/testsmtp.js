@@ -6,7 +6,7 @@ if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
   require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 }
 
-const { sendEmail, getEmailTemplate } = require('./services/emailService');
+const { sendEmail, getEmailTemplate } = require('../services/emailService');
 
 console.log('========================================');
 console.log('SMTP Test Script');
@@ -23,7 +23,7 @@ async function testSMTP() {
   try {
     console.log('[Test] Preparing test email...');
     
-    const testEmail = 'burakyabgu@gmail.com';
+    const testEmail = '';
     const testCode = '123456';
     
     const htmlContent = getEmailTemplate(

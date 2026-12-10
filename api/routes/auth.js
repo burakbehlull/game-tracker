@@ -97,57 +97,61 @@ router.post('/register', authLimiter, async (req, res) => {
       console.log('[Register] Cleanup complete');
     }
 
-    console.log('[Register] ========== CREATING NEW USER (EMAIL VERIFICATION BYPASSED) ==========');
-    console.log('[Register] Username:', username);
-    console.log('[Register] Email:', email.toLowerCase());
-    console.log('[Register] GlobalName:', globalName || 'not provided');
-    console.log('[Register] isVerified: false (will be true when SMTP is configured)');
-    
-    const user = new User({
-      username,
-      password,
-      email: email.toLowerCase(),
-      globalName,
-      isVerified: false // Set to false but allow login anyway (temporary)
+    // Aynı kullanıcı adı veya e-posta için bekleyen eski kayıtları temizle
+    console.log('[Register] Cleaning up old pending registrations');
+    await PendingRegistration.deleteMany({
+      $or: [{ username }, { email: email.toLowerCase() }]
     });
 
-    console.log('[Register] Saving user to database...');
-    await user.save();
-    console.log('[Register] ========== USER SAVED SUCCESSFULLY ==========');
-    console.log('[Register] User ID:', user._id);
-    console.log('[Register] Created at:', user.createdAt);
+    console.log('[Register] ========== CREATING PENDING REGISTRATION WITH EMAIL VERIFICATION ==========');
+    console.log('[Register] Username:', username);
+    console.log('[Register] Email:', email.toLowerCase());
+    console.log('[Register] Generating 6-digit verification code...');
+    
+    const verificationCode = crypto.randomInt(100000, 1000000).toString();
+    const hashedVerificationCode = hashToken(verificationCode);
+    const passwordHash = await PendingRegistration.hashPassword(password);
 
-    // Create login history record
-    console.log('[Register] Creating login history record...');
-    await LoginHistoryService.createLoginRecord(
-      user._id,
-      user.username,
-      user.email,
-      req,
-      'register',
-      true
+    const pending = new PendingRegistration({
+      username,
+      passwordHash,
+      email: email.toLowerCase(),
+      globalName,
+      verificationCode: hashedVerificationCode,
+      attempts: 0,
+      expiresAt: new Date(Date.now() + 15 * 60 * 1000)
+    });
+
+    await pending.save();
+    console.log('[Register] Pending registration saved:', pending._id);
+
+    console.log('[Register] Preparing verification email...');
+    const htmlEmail = getEmailTemplate(
+      'Game Tracker - E-posta Doğrulama',
+      'Kaydını tamamlamak için aşağıdaki 6 haneli doğrulama kodunu uygulamaya gir:',
+      verificationCode
     );
-    console.log('[Register] Login history record created');
+    
+    console.log('[Register] Sending verification email to:', pending.email);
+    const mailRes = await sendEmail(pending.email, 'Game Tracker - E-posta Doğrulama Kodu', htmlEmail);
+    console.log('[Register] Email result:', { status: mailRes?.status, message: mailRes?.message });
 
-    // Generate token
-    console.log('[Register] Generating JWT token...');
-    const token = jwt.sign(
-      { userId: user._id, tokenVersion: user.tokenVersion || 0 },
-      ACTUAL_SECRET,
-      { expiresIn: '7d' }
-    );
-    console.log('[Register] JWT token generated (expires in 7 days)');
+    if (!mailRes?.status) {
+      console.error('[Register] E-posta gönderilemedi:', mailRes?.message || 'Bilinmeyen hata');
+      await PendingRegistration.deleteOne({ _id: pending._id });
+      
+      return res.status(500).json({ 
+        error: 'Doğrulama e-postası gönderilemedi. Lütfen SMTP ayarlarınızı kontrol edin veya daha sonra tekrar deneyin.',
+        detail: process.env.NODE_ENV === 'development' ? mailRes?.message : undefined
+      });
+    }
 
-    console.log('[Register] ========== REGISTRATION COMPLETE (NO EMAIL VERIFICATION) ==========');
+    console.log('[Register] ========== REGISTRATION PENDING EMAIL VERIFICATION ==========');
     res.status(201).json({
-      token,
-      user: {
-        id: user._id,
-        username: user.username,
-        email: user.email,
-        globalName: user.globalName
-      },
-      message: 'Kayıt başarılı! Giriş yapabilirsiniz.'
+      requiresVerification: true,
+      userId: pending._id,
+      email: pending.email,
+      message: 'Doğrulama kodu e-posta adresinize gönderildi. Lütfen e-postanızı kontrol edin.'
     });
   } catch (error) {
     console.error('[Auth API Error - Register]', error);
@@ -294,16 +298,17 @@ router.post('/login', authLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    // Email verification check - TEMPORARILY DISABLED
-    // if (user.isVerified === false) {
-    //   return res.status(403).json({
-    //     error: 'Lütfen önce e-posta adresinizi doğrulayın.',
-    //     requiresVerification: true,
-    //     userId: user._id
-    //   });
-    // }
+    // Email verification check
+    if (user.isVerified === false) {
+      console.log('[Login] User not verified:', username);
+      return res.status(403).json({
+        error: 'Lütfen önce e-posta adresinizi doğrulayın.',
+        requiresVerification: true,
+        userId: user._id
+      });
+    }
 
-    console.log('[Login] User authenticated:', username, '- isVerified:', user.isVerified);
+    console.log('[Login] User authenticated and verified:', username);
 
     const now = new Date();
     const lastLogin = user.stats?.lastLoginDate ? new Date(user.stats.lastLoginDate) : null;

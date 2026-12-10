@@ -17,11 +17,14 @@ class BrevoMailService {
 			};
 		}
 
+		// Clean API key - remove any whitespace or special characters
+		const cleanApiKey = apiKey.trim().replace(/[\r\n\t]/g, '');
+
 		const fromEmail = process.env.SMTP_FROM_EMAIL || 'gametrackersupportteam@gmail.com';
 		const fromName = process.env.SMTP_FROM_NAME || 'Game Tracker';
 
 		console.log('[Brevo Mail] From:', `${fromName} <${fromEmail}>`);
-		console.log('[Brevo Mail] API Key length:', apiKey.length);
+		console.log('[Brevo Mail] API Key length:', cleanApiKey.length);
 
 		const payload = JSON.stringify({
 			sender: { name: fromName, email: fromEmail },
@@ -37,7 +40,7 @@ class BrevoMailService {
 			method: 'POST',
 			headers: {
 				'accept': 'application/json',
-				'api-key': apiKey,
+				'api-key': cleanApiKey,
 				'content-type': 'application/json',
 				'content-length': Buffer.byteLength(payload)
 			}
